@@ -850,8 +850,11 @@ class CrossProfileUnitTest {
             isTopMatch = true
         )
         assertTrue(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(emptyList(), null, true))
-        assertTrue(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igOnly, SocialPlatform.FACEBOOK, false))
+        // Starting on FACEBOOK with INSTAGRAM already found -> opposite platform satisfied, NO fallback needed
+        assertFalse(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igOnly, SocialPlatform.FACEBOOK, false))
+        // Starting on INSTAGRAM with only INSTAGRAM found -> missing FACEBOOK, fallback IS needed
         assertTrue(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igOnly, SocialPlatform.INSTAGRAM, false))
+        // Starting on INSTAGRAM with both IG and FB found -> NO fallback needed
         assertFalse(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igAndFb, SocialPlatform.INSTAGRAM, false))
         assertTrue(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igOnly, null, true))
         assertFalse(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igAndFb, null, true))
