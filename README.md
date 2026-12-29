@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="docs/banner.png" alt="CrossProfile — Open-Source No-Root Android App to Find Matching Facebook and Instagram Profiles with BYOK AI Vision, Google Search &amp; Brave Search WebView" width="100%" />
+  <img src="docs/banner.png" alt="CrossProfile — Jump between Facebook and Instagram in one tap, or identify people and celebrities from any screen on Android" width="100%" />
 </p>
 
-<h1 align="center">CrossProfile</h1>
+<h1 align="center">CrossProfile — Facebook ⇄ Instagram &amp; Any-Screen Celebrity Finder</h1>
 
 <p align="center">
-  <strong>Open-source, no-root Android app (APK) to find someone's matching Facebook ⇄ Instagram profile in one tap — powered by BYOK AI vision and live Google Search / Brave Search WebView scraping.</strong>
+  <strong>Automatically jump between Facebook and Instagram profiles in one tap — or spot up to 6 people and celebrities on <em>any</em> app, video, or photo and see their matching FB &amp; IG usernames ranked in a floating bubble.</strong>
 </p>
 
 <p align="center">
@@ -42,60 +42,41 @@
 
 ---
 
-**CrossProfile** is a free, open-source, **no-root Android app** for **reverse social profile lookup** and **bidirectional Facebook ⇄ Instagram discovery**. From a single Quick Settings tile tap, floating bubble tap, or saved screenshot, CrossProfile extracts the profile name using your own **Google Gemini** or **DeepSeek** vision API key (BYOK), searches the live **Google Search** or **Brave Search** website inside an embedded WebView (zero commercial search APIs), identifies the best matching account(s), validates the handle/URL safely, and launches the native app directly.
+**CrossProfile** is a free, open-source, **no-root Android app** that connects people across **Facebook** and **Instagram** — and works on **any screen across your entire phone** to identify who is on screen. Tap the floating bubble or Quick Settings tile anywhere, and CrossProfile finds the person (or celebrity) and pops up their matching **Facebook & Instagram profiles** without forcing you to switch apps and search manually.
 
 > **Disclaimer:** CrossProfile is an independent open-source utility. It is not affiliated with, endorsed by, or sponsored by Meta (Facebook/Instagram), Google, Brave Software, or DeepSeek. Use responsibly and in accordance with applicable laws and platform terms.
 
 ---
 
-## Why CrossProfile?
+## What CrossProfile Does
 
-Finding someone's corresponding **Instagram profile from Facebook** (or **Facebook page from Instagram**) on a phone usually means copying the name, switching apps, typing search queries manually, filtering out fan accounts, and jumping back and forth. CrossProfile streamlines that workflow in one tap while keeping your API keys and history strictly on your device:
+### 1. Automatic Facebook ⇄ Instagram Switching (Single-Profile Mode)
+Viewing someone on **Facebook** and want their **Instagram** — or vice versa? With Multi-Detection turned **off**, just tap the **floating bubble** or **Quick Settings tile**:
+- On **Facebook** → automatically finds and opens their matching **Instagram** profile.
+- On **Instagram** → automatically finds and opens their matching **Facebook** profile.
 
-- **One-tap triggers:** Works via Android **Quick Settings Tile**, customizable **Floating Bubble** overlay, or the manual screenshot picker on Home.
-- **No paid search APIs:** Embeds the real **Google Search** and **Brave Search** websites inside WebView with foreground and background scraping modes.
-- **Bring Your Own Key (BYOK):** Zero intermediary backend, zero subscriptions, zero trackers. Your Gemini or DeepSeek key is encrypted in Android Keystore (`AES-256-GCM`).
-- **Multi-Detection & Dual-Platform Results:** Handles screenshots containing up to 6 people or recognizable public figures and displays matching **Facebook and Instagram** links in a floating squircle bubble.
+Works across `Facebook`, `FB Lite`, `Instagram`, `IG Lite`, and custom package names.
 
----
+### 2. Identify People & Celebrities on *Any* Screen (No FB or IG Required)
+Watching a video, reading an article, browsing YouTube, X, Reddit, Chrome, or looking at any photo on your phone? You **do not** need Facebook or Instagram open. Just tap the **floating bubble** or **Quick Settings tile** at the top on *any* screen:
+- CrossProfile recognizes **who the people or celebrities are** on that screen (even when their names aren't written in text, up to 6 distinct people at once).
+- It searches directly for their real **Instagram and Facebook usernames/handles** without opening either app first.
+- At the end, it displays every match right over your screen in a **floating results bubble**, **ranked from highest-confidence best match down to lower-confidence alternative profiles** so you can tap any account directly.
 
-## How It Works
+### 3. Multi-Detection Mode (Up to 6 People at Once)
+Turn on **Multi-Detection** in Settings whenever a screen, post, comment section, video, or photo features more than one person. CrossProfile extracts up to **6 distinct people and celebrities** at once — even inside Facebook or Instagram — searches for both their **Facebook and Instagram usernames**, and lists every match in the **floating results bubble** ordered from highest confidence down to lower-confidence alternatives.
 
-```mermaid
-flowchart LR
-    A["Trigger<br/>(Tile / Bubble / Picker)"] --> B["Platform Detection<br/>(Accessibility / UsageStats)"]
-    B --> C{"Non-FB/IG &<br/>Screening On?"}
-    C -- Yes --> D["On-Device ONNX<br/>(YuNet → YOLO11n → OCR → NER)"]
-    D -- Skip --> X["Stop & Save Tokens"]
-    D -- Pass --> E["AI Call 1<br/>Extract Name(s)"]
-    C -- No --> E
-    E --> F["Embedded WebView<br/>Google Search or Brave Search"]
-    F --> G["Multi-Level Scraper<br/>(DOM / HTML / Text / Screenshot)"]
-    G --> H["AI Call 2<br/>(Same Provider & Model)"]
-    H --> I["Validate URL & Handle"]
-    I --> J["Open Native App /<br/>Multi-Results Bubble"]
-    J --> K["Local Room History<br/>& Screenshot Viewer"]
-```
-
-Both AI calls in a single run always use the **exact same provider and model** resolved at the start of the workflow.
+### 4. Pick a Saved Screenshot Anytime
+You can also choose any photo or screenshot straight from the Home screen to run the exact same lookup — and review past searches later in **History** with full-screen details and a pinch/double-tap zoomable screenshot viewer.
 
 ---
 
-## Key Features
+## Why Use CrossProfile?
 
-- **Bidirectional Facebook ⇄ Instagram Discovery:** Works seamlessly with `Facebook`, `FB Lite`, `Instagram`, `IG Lite`, and custom package overrides.
-- **Embedded Google Search & Brave Search WebView:**
-  - Supports **Foreground** (visible in-app browser) and **Background** (parallel headless WebView scraper) modes.
-  - Parses modern Google Search encrypted `/goto?url=` cards and AI Overview citation pills, treats Google's SearchGuard bootstrap stub as loading instead of a CAPTCHA, and cascades through DOM, HTML (`Jsoup`), visible text, and viewport screenshot fallbacks.
-  - **Honest verification handling:** If Google Search or Brave Search requests human verification or consent, CrossProfile surfaces the interactive WebView for you to complete directly — it never attempts to bypass CAPTCHAs.
-- **Independent BYOK AI Vision Providers:**
-  - **Google Gemini** (`gemini-3.5-flash-lite` default) with live model discovery (`GET /v1beta/models`), `x-goog-api-key` header auth, thought-part filtering, and same-provider failover.
-  - **DeepSeek** (`deepseek-flash`) with inline base64 `image_url` vision support. Text-only models (e.g. `deepseek-v4-pro`) are explicitly rejected rather than simulated.
-- **Multi-Detection & Messenger-Style Results Bubble:** Detects up to 6 distinct people in a single capture and displays both Instagram and Facebook matches in a dark-mode-aware, edge-snapping floating squircle bubble with a notification Dismiss action.
-- **Direct Capture & Back-Button Guard:** Uses Android 11+ `AccessibilityService.takeScreenshot()` for popup-free capture (falling back to MediaProjection consent on Android 9–10) and guards accidental Back presses for 1.5s after opening a profile.
-- **Local History & Full-Screen Zoomable Screenshot Viewer:** Stores searchable history and legible compressed local screenshots (≤ 1080px) in Room v2. Tap any card to open full-screen **Search Details**, then tap the screenshot preview inside the opened card for a **pinch-to-zoom (`1x–5x`) / double-tap zoom** viewer. Reference-safe deletion cleans up orphaned files automatically.
-- **Optional On-Device ONNX Screening:** Modular models downloaded on demand into `filesDir/onnx_models/`: **YuNet** face (`0.23 MB`) → **YOLO11n** person (with **YOLOv8n** mirror fallback) → **PP-OCRv3** mobile detector (`2.4 MB`) + per-script recognizers → quantized multilingual **NER** (`riidact/ner-multilingual` INT8 or `Xenova` DistilBERT NER).
-- **Material 3 Expressive UI:** Built with Jetpack Compose, `MaterialExpressiveTheme`, `MotionScheme.expressive()`, dynamic color, wavy progress indicators, and Light/Dark/System themes.
+- **One-tap triggers everywhere:** Floating Bubble overlay, Android Quick Settings Tile, or Home screenshot picker.
+- **No subscriptions or trackers:** Free and open source under MIT, zero analytics, zero intermediary developer server.
+- **Bring Your Own Key (BYOK):** Plug in your own Google Gemini or DeepSeek API key — encrypted on your device with Android Keystore (`AES-256-GCM`).
+- **Saves your time (and tokens):** Optional on-device screening skips empty/non-person screenshots before calling cloud AI.
 
 ---
 
@@ -108,6 +89,13 @@ Both AI calls in a single run always use the **exact same provider and model** r
 | **Obtainium Auto-Updates** | [Add to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Shroud15/CrossProfile) | Tracks GitHub Releases automatically |
 | **Landing Page** | [shroud15.github.io/CrossProfile](https://shroud15.github.io/CrossProfile/) | Features, FAQ, privacy summary & downloads |
 
+### First-Run Setup on Device
+
+1. Open **AI Providers**, choose **Google Gemini** or **DeepSeek**, enter your API key, and tap **Test vision**.
+2. Enable **Accessibility** (Settings → Accessibility → CrossProfile) for popup-free screenshots on Android 11+, automatic FB/IG detection, and the 1.5s Back-button guard.
+3. Enable the **Floating Bubble** or tap **Add Tile** on Home to add CrossProfile to Quick Settings — then tap it from Facebook, Instagram, or **any** app on your phone.
+4. Pick your preferred search engine and foreground/background mode in **Settings**.
+
 ### Cryptographic Verification
 
 Every tagged release publishes `SHA256SUMS.txt` and strips Google Play's encrypted `DEPENDENCY_INFO_BLOCK` (`dependenciesInfo.includeInApk = false`) for clean FOSS verification.
@@ -119,6 +107,42 @@ Every tagged release publishes `SHA256SUMS.txt` and strips Google Play's encrypt
 sha256sum -c SHA256SUMS.txt
 apksigner verify --print-certs CrossProfile-v1.0.0-release.apk
 ```
+
+---
+
+## How It Works Under the Hood
+
+```mermaid
+flowchart LR
+    A["Trigger Anywhere<br/>(Tile / Bubble / Picker)"] --> B["Screen Context<br/>(FB / IG / Any App)"]
+    B --> C{"Non-FB/IG &<br/>Screening On?"}
+    C -- Yes --> D["On-Device ONNX<br/>(YuNet → YOLO11n → OCR → NER)"]
+    D -- Skip --> X["Stop & Save Tokens"]
+    D -- Pass --> E["AI Call 1<br/>Identify Name(s) / Celebrities"]
+    C -- No --> E
+    E --> F["Embedded WebView<br/>Google Search or Brave Search"]
+    F --> G["Multi-Level Scraper<br/>(DOM / HTML / Text / Screenshot)"]
+    G --> H["AI Call 2<br/>(Same Provider & Model)"]
+    H --> I["Validate URL & Handle"]
+    I --> J["Open Native App /<br/>Floating Results Bubble"]
+    J --> K["Local Room History<br/>& Screenshot Viewer"]
+```
+
+Both AI calls in a single run always use the **exact same provider and model** resolved at the start of the workflow.
+
+---
+
+## Technical Details & Features
+
+- **Embedded Google Search & Brave Search WebView:** Scrapes the real websites directly (zero paid search APIs) in either **Foreground** or **Background** mode. Handles modern Google Search encrypted `/goto?url=` cards and AI Overview citation pills, treats Google's SearchGuard bootstrap stub as loading rather than a CAPTCHA, and cascades through DOM, HTML (`Jsoup`), visible text, and viewport screenshot fallbacks. If a search engine asks for human verification or consent, CrossProfile surfaces the interactive WebView for you to complete directly — it never bypasses CAPTCHAs.
+- **Independent BYOK AI Vision Providers:**
+  - **Google Gemini** (`gemini-3.5-flash-lite` default) with live model discovery (`GET /v1beta/models`), `x-goog-api-key` header auth, thought-part filtering, and same-provider failover.
+  - **DeepSeek** (`deepseek-flash`) with inline base64 `image_url` vision support. Text-only models (e.g. `deepseek-v4-pro`) are explicitly rejected rather than simulated.
+- **Multi-Detection & Messenger-Style Results Bubble:** Detects up to 6 distinct people or celebrities in a single capture and shows both Instagram and Facebook handles in a dark-mode-aware, edge-snapping squircle bubble — **ranked from highest-confidence best match down to lower-confidence alternative profiles** — with a notification Dismiss action.
+- **Popup-Free Capture & Back-Button Guard:** Uses Android 11+ `AccessibilityService.takeScreenshot()` (with MediaProjection fallback on Android 9–10) and protects against accidental Back presses for 1.5s after opening a profile.
+- **Local History & Full-Screen Screenshot Viewer:** Stores searchable history and legible compressed local screenshots (≤ 1080px) in Room v2. Tap any card for full-screen **Search Details**, then tap the preview inside the opened card for a **pinch-to-zoom (`1x–5x`) / double-tap zoom** viewer. Reference-safe deletion removes orphaned files automatically.
+- **Optional On-Device ONNX Screening:** Modular downloads into `filesDir/onnx_models/`: **YuNet** face (`0.23 MB`) → **YOLO11n** person (with **YOLOv8n** mirror fallback) → **PP-OCRv3** mobile detector (`2.4 MB`) + per-script recognizers → quantized multilingual **NER** (`riidact/ner-multilingual` INT8 or `Xenova` DistilBERT NER).
+- **Material 3 Expressive UI:** Built with Jetpack Compose, `MaterialExpressiveTheme`, `MotionScheme.expressive()`, dynamic color, wavy progress indicators, and Light/Dark/System themes.
 
 ---
 
@@ -140,53 +164,14 @@ apksigner verify --print-certs CrossProfile-v1.0.0-release.apk
 
 | Permission / Capability | Purpose |
 | --- | --- |
-| `INTERNET`, `ACCESS_NETWORK_STATE` | Calls your chosen AI provider, loads Google/Brave Search in WebView, and downloads optional ONNX models. |
+| `INTERNET`, `ACCESS_NETWORK_STATE` | Calls your chosen AI provider, loads search results in WebView, and downloads optional ONNX models. |
 | `AccessibilityService` (`canRetrieveWindowContent="false"`) | Reads **only** foreground package names for FB/IG detection, performs direct screenshots on Android 11+, and runs the 1.5s Back guard. Never reads screen text. |
-| `SYSTEM_ALERT_WINDOW` | Optional draggable Floating Bubble trigger and Multi-Results floating bubble. |
+| `SYSTEM_ALERT_WINDOW` | Optional draggable Floating Bubble trigger and Floating Results bubble. |
 | `FOREGROUND_SERVICE` (`mediaProjection` / `specialUse`) | Android 9–10 screen capture fallback and user-enabled floating bubble overlays. |
 | `POST_NOTIFICATIONS` | Pipeline step progress, Cancel button, and verification/error alerts. |
 | `PACKAGE_USAGE_STATS` | Optional foreground app detection fallback when Accessibility is off. |
 
 No API keys, personal data, or credentials are bundled in this repository. Keys entered in-app are encrypted at rest with Android Keystore AES-256-GCM, sent strictly in HTTP headers, redacted by `SafeLogger`, and excluded from backups.
-
----
-
-## Project Structure
-
-```text
-CrossProfile/
-├── .github/
-│   ├── ISSUE_TEMPLATE/                # Bug report & feature request templates
-│   ├── PULL_REQUEST_TEMPLATE.md
-│   └── workflows/
-│       ├── android-ci.yml             # Tests, builds debug/release APKs, signs & publishes releases
-│       └── pages.yml                  # Deploys GitHub Pages landing site
-├── app/
-│   ├── schemas/                       # Exported Room database schemas (v1, v2)
-│   └── src/
-│       ├── main/java/com/shroud/crossprofile/
-│       │   ├── ai/                    # GeminiProvider, DeepSeekProvider, JsonExtractionParser, ModelCatalog
-│       │   ├── browser/               # BraveSearchHostActivity, BraveParallelScraper, BraveHtmlScraper, BraveDomScripts, BravePageClassifier
-│       │   ├── capture/               # CaptureConsentActivity, ScreenCaptureService (Android 9–10 fallback)
-│       │   ├── core/                  # Models, AppPreferences, SecureCredentialStore, ImageUtils, SafeLogger, SearchQueryBuilder, UsernameValidator
-│       │   ├── data/                  # Room DB (v2), IdentificationDao, IdentificationEntity, HistoryRepository
-│       │   ├── pipeline/              # IdentificationPipeline, PipelineController, notifications
-│       │   ├── platform/              # CrossProfileAccessibilityService, SocialPlatformDetector, ProfileLauncher, BackButtonGuard
-│       │   ├── screening/             # OnDeviceModelCatalog, OnDeviceModelManager, OnDeviceScreenshotScreener, OnDeviceTextFilter
-│       │   ├── trigger/               # CrossProfileTileService, FloatingBubbleService, MultiResultsBubbleService, DirectScreenshotTrigger
-│       │   └── ui/                    # Compose screens, Material 3 Expressive components, theme, navigation
-│       └── test/java/com/shroud/crossprofile/
-│           └── CrossProfileUnitTest.kt # 27 JVM unit tests
-├── docs/                              # Hero banner, social preview PNG/SVG
-├── fastlane/metadata/android/en-US/   # Store/F-Droid/IzzyOnDroid descriptions, icon, feature graphic, changelogs
-├── site/                              # GitHub Pages landing site (index.html, robots.txt, sitemap.xml)
-├── ARCHITECTURE_AND_TESTING.md
-├── CHANGELOG.md
-├── CONTRIBUTING.md
-├── SECURITY.md
-├── THIRD_PARTY_NOTICES.md
-└── LICENSE
-```
 
 ---
 
@@ -204,13 +189,6 @@ cd CrossProfile
 # Build debug & release APKs (release falls back to debug signing when no keystore is configured)
 ./gradlew :app:assembleDebug :app:assembleRelease
 ```
-
-### First-Run Setup on Device
-
-1. Open **AI Providers**, choose **Google Gemini** or **DeepSeek**, enter your API key, and tap **Test vision**.
-2. Enable **Accessibility** (Settings → Accessibility → CrossProfile) for popup-free screenshots, automatic FB/IG detection, and the 1.5s Back-button guard.
-3. Optionally enable the **Floating Bubble** or tap **Add Tile** on Home to add CrossProfile to Quick Settings.
-4. Select **Google Search** or **Brave Search** (and Foreground or Background mode) in **Settings**.
 
 ---
 

@@ -1,19 +1,22 @@
-CrossProfile is an open-source, no-root Android app for bidirectional Facebook ⇄ Instagram profile discovery and reverse social profile lookup.
+CrossProfile connects Facebook and Instagram profiles in one tap — and works on any screen across your entire phone to identify people and celebrities.
 
-Tap the Quick Settings Tile, draggable Floating Bubble, or pick a screenshot from Home to find someone's corresponding account in seconds. CrossProfile runs a two-stage AI workflow using your own API key (BYOK) for Google Gemini or DeepSeek, bridged by the real Google Search or Brave Search website inside an embedded WebView — no paid search APIs and no developer backend.
+Viewing someone on Facebook and want their Instagram (or vice versa)? With Multi-Detection off, tapping the floating bubble or top Quick Settings tile on Facebook automatically opens their Instagram profile, and on Instagram automatically opens their Facebook profile.
+
+On any other app, video, article, or photo? You do not need Facebook or Instagram open. Tap the floating bubble or top Quick Settings tile right on that screen to recognize who the people or celebrities are — even when their names are not written in text — and pop up their Facebook and Instagram usernames in a floating results bubble, ranked from highest-confidence best match down to lower-confidence alternatives.
 
 Key Features:
-• Bidirectional FB ⇄ IG lookup supporting Facebook, FB Lite, Instagram, IG Lite, and custom package names
-• Real Google Search and Brave Search WebView scraping (foreground and background modes)
-• Multi-Detection mode (up to 6 people) with a Messenger-style floating results bubble showing both FB & IG matches
-• Popup-free direct screenshots on Android 11+ via AccessibilityService (MediaProjection fallback on Android 9–10)
+• Automatic Facebook ⇄ Instagram opening when Multi-Detection is off (supports FB, FB Lite, IG, IG Lite, and custom package names)
+• Multi-Detection mode & universal any-screen people/celebrity recognition (up to 6 people per screen, inside FB/IG or any other app)
+• Floating results bubble showing Facebook and Instagram handles ranked from high confidence to low confidence
+• Trigger anywhere via Quick Settings Tile, customizable draggable Floating Bubble, or Home photo picker
+• Popup-free direct screenshots on Android 11+ (MediaProjection fallback on Android 9–10)
 • 1.5s accidental Back-button guard when opening a profile
-• Searchable local Room history with full-screen Search Details cards and pinch/double-tap zoomable screenshot viewer
-• Optional modular on-device ONNX screening (YuNet face, YOLO11n/YOLOv8n person, PP-OCRv3 mobile detector + script packs, multilingual INT8 NER)
+• Searchable local History with full-screen Search Details and pinch/double-tap zoomable screenshot viewer
+• Optional on-device screening to save AI tokens on empty or non-person screenshots
 • Material 3 Expressive UI with Light, Dark, System, and dynamic color themes
 
 Privacy & Security:
-• API keys encrypted at rest with Android Keystore AES-256-GCM and redacted from logs
-• AccessibilityService sets canRetrieveWindowContent="false" (never reads screen text)
-• Zero trackers, zero analytics, cloud backups disabled
-• Never attempts to bypass CAPTCHAs — surfaces the interactive WebView for direct user verification
+• Bring your own Gemini or DeepSeek API key — encrypted at rest with Android Keystore AES-256-GCM
+• Zero trackers, zero analytics, no developer backend or subscription, cloud backups disabled
+• Uses vision-model identification (not a proprietary biometric face database); BYOK provider free-tier or usage terms apply
+• Never reads screen text (`canRetrieveWindowContent="false"`) and never bypasses CAPTCHAs
