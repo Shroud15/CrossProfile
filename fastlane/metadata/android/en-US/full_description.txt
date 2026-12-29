@@ -1,18 +1,17 @@
-CrossProfile jumps between Facebook and Instagram in one tap — and identifies unlimited people and celebrities in concurrent waves of 6 from any screen on your phone, returning ranked public links across 18+ worldwide platforms.
+CrossProfile takes you straight from Facebook to Instagram (and back) in one tap, and helps you identify people and celebrities from any screen on your Android phone.
 
-Viewing someone on Facebook and want their Instagram (or vice versa)? With Multi-Detection off, tapping the floating bubble or top Quick Settings tile automatically opens the matching profile on the other app (FB, FB Lite, IG, IG Lite, and custom packages) while keeping extra discovered links ready in a minimized bubble.
+Viewing someone on Facebook and want their Instagram (or vice versa)? With Multi-Detection off, tap the floating bubble or top Quick Settings tile to open the matching profile right away (supports FB, FB Lite, IG, IG Lite, and custom apps). Any extra profiles found stay tucked inside a minimized bubble.
 
-Watching a video, reading an article, or browsing any other app or photo? You do not need Facebook or Instagram open. Tap from anywhere on your device to identify people and celebrities — even without names written in text — and pop up matching handles across Instagram, Facebook, YouTube, TikTok, X, Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia, official websites, and more, ranked highest to lowest confidence.
+Watching a video, reading an article, or browsing any other app or photo? You do not need Facebook or Instagram open. Tap from anywhere on your phone to identify people and celebrities — even without names on screen — and pop up matching public links across Instagram, Facebook, YouTube, TikTok, X, Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia, official websites, and more, ranked highest to lowest confidence.
 
-Standout v1.1.0 Features:
-• Unlimited multi-detection processed in concurrent waves of 6
-• Live animated branching pipeline showing every person flowing through direct or fallback lanes into one ranked merge
-• One-card-per-screenshot History opening the full Pipeline replay, grouped usernames, diagnostics, and 1x–5x pinch-zoom screenshot viewer
-• Clean URLs with tracking parameters stripped, plus optional modular on-device screening to save API usage
+What's Included:
+• Unlimited multi-detection, processed cleanly in batches of 6
+• Live progress view showing each person's lookup as it runs
+• One clean History card per screenshot with full replay, grouped usernames, and a 1x–5x pinch-zoom screenshot viewer
+• Clean URLs without tracking clutter, plus optional on-device screening to save API usage
 
-Under the Hood:
-• Primary (zero CAPTCHAs): Wikidata Knowledge Graph (CC0 1.0) + native Kotlin username pivot & Link-in-Bio / rel="me" crawler (MIT Maigret/Sherlock patterns)
-• Strict fallback only when needed: embedded Google Search or Brave Search WebView + global AI extraction across all platforms
-• Bring your own Gemini or DeepSeek API key — encrypted at rest with Android Keystore AES-256-GCM
-• Zero trackers, zero analytics, no developer backend or subscription, no root required, cloud backups disabled
+Privacy & Under the Hood:
+• Checks public Wikidata records and username/Link-in-Bio pages first; uses embedded Google Search or Brave Search only when needed
+• Bring your own Gemini or DeepSeek API key — encrypted on your device with Android Keystore AES-256-GCM
+• Free, open source (MIT), no root required, zero trackers, no developer server, backups disabled
 • Never reads screen text and never bypasses CAPTCHAs

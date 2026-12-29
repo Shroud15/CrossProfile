@@ -172,21 +172,21 @@ jobs:
           DBG_MB=$(awk "BEGIN {printf \"%.2f\", $(stat -c%s "release-out/${DBG_NAME}")/1048576}")
 
           cat > release-notes.md <<EOF
-          ## CrossProfile ${TAG} — Unlimited Multi-Detection, 18+ Platforms & Live Branching Pipeline
+          ## CrossProfile ${TAG} — Worldwide Social Profile & Celebrity Finder
 
-          Free, open-source, **no-root Android app (APK)** to jump **Facebook ⇄ Instagram** in one tap (Lite apps too) — or recognize **unlimited people and celebrities in concurrent waves of 6** on **any screen** and pop up matching handles across **18+ worldwide platforms** in a confidence-ranked floating bubble.
+          Free, open-source Android app to jump between **Facebook and Instagram** in one tap (Lite apps too), or identify **people and celebrities from any screen, photo, or video** and open their **Instagram, Facebook, YouTube, TikTok, X, Threads, LinkedIn**, and other public profiles in a floating bubble.
 
           ### What's New in ${TAG}
-          - **Unlimited Multi-Detection (Waves of 6):** Identify unlimited people or celebrities per screenshot — processed cleanly in concurrent waves of 6 with zero Termux, Python, or root needed.
-          - **Live Animated Branching Pipeline:** Watch one trunk split into labeled per-person paths with isolated direct lookup vs fallback web lanes, live fluid/particle flow, backtrack animation on miss, and a unified ranked merge.
-          - **18+ Worldwide Platforms:** Instagram, Facebook, YouTube, TikTok, X (Twitter), Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia, Official Websites, and other public sites — with per-platform signature colors.
-          - **One-Card-Per-Screenshot History & Replay:** Every screenshot saves one clean History card (legacy duplicates collapse automatically). Tap any card to reopen the exact full Pipeline screen with grouped usernames, diagnostics, 12-stage timeline, and 1x–5x pinch/double-tap zoomable screenshot viewer.
-          - **UI & Permission Polish:** Byte-weighted model download progress bars with Cancel, locked/dimmed toggles until required screening packs are downloaded, clean bottom-nav Home return & AI Providers header, non-truncating status pills, and live Usage Access refresh.
+          - **Unlimited Multi-Detection:** Finds as many people or celebrities as are in a single screenshot, processing them cleanly in batches of 6.
+          - **Live Progress View:** Follow each person's lookup in real time as CrossProfile checks direct public sources first and falls back to web search only when needed.
+          - **More Social Platforms:** Supports Instagram, Facebook, YouTube, TikTok, X (Twitter), Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia, official websites, and other public pages — ranked from highest to lowest confidence.
+          - **One-Card History & Replay:** Every screenshot saves one clean History card (older duplicates collapse automatically). Tap any card to reopen the full results screen with grouped usernames, step details, and a 1x–5x pinch/double-tap zoomable screenshot viewer.
+          - **UI & Permission Polish:** Accurate model download progress bars with Cancel, locked toggles until required screening packs are downloaded, clean Home tab navigation, crisp status pills, and live Usage Access refresh.
 
           ### Under the Hood
-          - **OSINT-First Primary Engines (Zero CAPTCHAs):** **Wikidata Knowledge Graph (CC0 1.0)** (18 official properties + Wikipedia) + **native Kotlin Username Pivot & Link-in-Bio / \`rel="me"\` / \`sameAs\` crawler** (MIT Maigret/Sherlock patterns). Verified social hits strictly bypass web search scraping and AI Call 2.
-          - **Strict Fallback Search + Global AI Prompts:** Embedded Google Search / Brave Search WebView scraping runs **only** on OSINT miss, paired with unified global Stage-2 system prompts for **Google Gemini** and **DeepSeek** (\`max_tokens = 4096\`).
-          - **Clean FOSS Build:** Room v3 (\`MIGRATION_2_3\`), \`UrlSanitizer\` tracker cleanup, Android Keystore \`AES-256-GCM\` BYOK encryption, **39/39 JVM unit tests passing**, dedicated 4,096-bit RSA signing, stripped Play \`DEPENDENCY_INFO_BLOCK\`, and published \`SHA256SUMS.txt\`.
+          - **Direct Public Sources First:** Checks Wikidata (CC0 1.0) and native Kotlin username/Link-in-Bio (\`rel="me"\` / \`sameAs\`) lookups first, bypassing web search whenever verified social profiles are found.
+          - **Fallback Web Search + Global AI Prompts:** Uses embedded Google Search or Brave Search only when direct lookups fall short, paired with updated Gemini and DeepSeek prompts (\`max_tokens = 4096\`).
+          - **Clean Open-Source Build:** Room v3 (\`MIGRATION_2_3\`), tracking-parameter cleanup, Android Keystore \`AES-256-GCM\` encrypted keys, **39/39 passing unit tests**, dedicated 4,096-bit RSA signing, stripped Play \`DEPENDENCY_INFO_BLOCK\`, and published \`SHA256SUMS.txt\`.
 
           ### Downloads (Android 9.0–16+ · No Root Required)
           - **Release APK (recommended):** \`${REL_NAME}\` (${REL_MB} MB)
@@ -203,13 +203,13 @@ jobs:
 
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" "release-out/${REL_NAME}" "release-out/${DBG_NAME}" "release-out/SHA256SUMS.txt" --clobber
-            gh release edit "${TAG}" --title "CrossProfile ${TAG} — Unlimited Multi-Detection, 18+ Platforms & Live Branching Pipeline" --notes-file release-notes.md
+            gh release edit "${TAG}" --title "CrossProfile ${TAG} — Worldwide Social Profile & Celebrity Finder" --notes-file release-notes.md
           else
             gh release create "${TAG}" \
               "release-out/${REL_NAME}" \
               "release-out/${DBG_NAME}" \
               "release-out/SHA256SUMS.txt" \
-              --title "CrossProfile ${TAG} — Unlimited Multi-Detection, 18+ Platforms & Live Branching Pipeline" \
+              --title "CrossProfile ${TAG} — Worldwide Social Profile & Celebrity Finder" \
               --notes-file release-notes.md
           fi
 

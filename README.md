@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="docs/banner.png" alt="CrossProfile — Jump Facebook to Instagram in 1 tap or find unlimited people in waves of 6 across 18+ platforms on Android with a live branching pipeline" width="100%" />
+  <img src="docs/banner.png" alt="CrossProfile — Jump between Facebook and Instagram in one tap, or find social profiles of people and celebrities from any screen on Android" width="100%" />
 </p>
 
 <h1 align="center">CrossProfile — Facebook ⇄ Instagram &amp; Any-Screen People Finder</h1>
 
 <p align="center">
-  <strong>Stop switching apps and scrolling past lookalikes. Jump between Facebook and Instagram in one tap — or find unlimited people and celebrities on <em>any</em> screen, across 18+ platforms, in a ranked floating bubble.</strong>
+  <strong>Stop switching apps and scrolling past lookalikes. Jump between Facebook and Instagram in one tap — or find people and celebrities from <em>any</em> screen across Instagram, Facebook, YouTube, TikTok, X, Threads, LinkedIn, and more in a floating bubble.</strong>
 </p>
 
 <p align="center">
@@ -52,27 +52,18 @@ Viewing someone on **Facebook** and want their **Instagram** — or vice versa? 
 
 Works across `Facebook`, `FB Lite`, `Instagram`, `IG Lite`, and custom package names. If extra accounts on other platforms are also found, they stay parked in a minimized bubble on the screen edge.
 
-### 2. Find People & Celebrities on *Any* Screen (18+ Platforms)
-Watching a video, reading an article, browsing YouTube, X, Reddit, Chrome, or looking at a photo gallery? You **do not** need Facebook or Instagram open. Tap from *any* screen to identify who is on screen — even without their names written in text — and pop up matching public links across **18+ platforms worldwide**:
+### 2. Find People & Celebrities on *Any* Screen
+Watching a video, reading an article, browsing YouTube, X, Reddit, Chrome, or looking at a photo gallery? You **do not** need Facebook or Instagram open. Tap from *any* screen to identify who is on screen — even without their names written in text — and pop up matching public links across major social platforms worldwide:
 
 > **Instagram · Facebook · YouTube · TikTok · X (Twitter) · Threads · Snapchat · LinkedIn · Reddit · Twitch · Telegram · Bluesky · GitHub · Pinterest · Spotify · IMDb · Wikipedia · Official Websites** *(plus other public profile pages)*
 
 Matches appear right over your screen in a **floating results bubble**, ordered from **highest-confidence best match down to lower-confidence alternatives** so you can tap any account directly.
 
-### 3. Unlimited Multi-Detection & Live Branching Pipeline
-Turn on **Multi-Detection** whenever a post, video, comment thread, or group photo shows more than one person. CrossProfile handles **unlimited people in concurrent waves of 6**, and lets you watch every person travel through a **live animated branching pipeline** — splitting from one starting stream into labeled per-person paths, taking direct lookup or fallback routes independently, and converging back into one ranked list.
+### 3. Unlimited Multi-Detection & Live Progress View
+Turn on **Multi-Detection** whenever a post, video, comment thread, or group photo shows more than one person. CrossProfile handles **unlimited people** in batches of 6, and shows a live visual progress view as each person's handles are found and merged into one ranked list.
 
 ### 4. One-Card History Replay & Pinch-Zoom Viewer
 Every screenshot creates **one single History card** (never cluttered with duplicate cards per profile). Tap any card to reopen the **exact full Pipeline screen** for that run — complete with the branching diagram, every discovered username grouped by person, diagnostics, step timeline, and a **tappable screenshot preview** with pinch-to-zoom (`1x–5x`) and double-tap zoom. You can also pick any saved screenshot right from Home.
-
----
-
-## Why People Switch to CrossProfile
-
-- **Zero trackers & no root:** Free and open source under MIT. Runs on standard Android 9.0–16+ devices with no developer server or subscription.
-- **Bring Your Own Key (BYOK):** Use your own **Google Gemini** or **DeepSeek** API key — encrypted on-device and never shared with a third-party backend.
-- **Saves your time and API usage:** Optional on-device screening skips empty or non-person screenshots before calling cloud AI, with live byte-weighted download progress bars and locked toggles until required packs are downloaded.
-- **Verified, clean FOSS APK:** Dedicated 4,096-bit RSA signing, published `SHA256SUMS.txt`, stripped Google Play metadata, and Obtainium auto-updates.
 
 ---
 
