@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>CrossProfile: Facebook to Instagram &amp; Celebrity Finder (Android)</title>
   <meta name="description" content="Free open-source no-root Android app: auto-open Facebook ⇄ Instagram in 1 tap, or spot up to 6 people &amp; celebrities on any screen in a ranked floating bubble." />
   <meta name="keywords" content="CrossProfile, find Instagram from Facebook, find Facebook from Instagram, identify celebrity from screenshot Android, who is in this photo app, who is in this video app, find social media accounts by photo, reverse image search Android open source, Circle to Search alternative, free celebrity finder no subscription, floating bubble profile finder, Quick Settings tile Android, FB Lite IG Lite, OSINT Android app, no root FOSS APK" />
   <meta name="author" content="Shroud15" />
   <meta name="robots" content="index, follow" />
-  <meta name="theme-color" content="#131318" />
+  <meta name="theme-color" content="#100F16" />
   <link rel="canonical" href="https://shroud15.github.io/CrossProfile/" />
   <link rel="icon" type="image/png" href="assets/icon.png" />
 
@@ -129,177 +129,658 @@
   <style>
     :root {
       --bg: #100F16;
-      --surface: #1B1A24;
-      --surface-high: #252333;
+      --surface: #1A1924;
+      --surface-elevated: #232132;
       --primary: #C9BEFF;
-      --primary-solid: #5B3CE6;
+      --primary-solid: #6042EC;
+      --primary-hover: #7053F7;
       --teal: #7FD5D4;
-      --teal-bg: #004F4F;
-      --text: #F2EEF8;
-      --muted: #B8B1C7;
-      --border: rgba(201, 190, 255, 0.16);
+      --teal-dim: rgba(0, 108, 108, 0.34);
+      --text: #F5F2FA;
+      --muted: #B6AFC6;
+      --subtle: #8F88A1;
+      --border: rgba(201, 190, 255, 0.12);
+      --border-strong: rgba(201, 190, 255, 0.24);
+      --radius-lg: 22px;
+      --radius-md: 16px;
     }
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html {
+      scroll-behavior: smooth;
+      overflow-x: clip;
+      -webkit-text-size-adjust: 100%;
+    }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", sans-serif;
+      overflow-x: clip;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", "Helvetica Neue", Arial, sans-serif;
       background:
-        radial-gradient(900px 520px at 12% 0%, rgba(91, 60, 230, 0.28), transparent 65%),
-        radial-gradient(760px 480px at 92% 18%, rgba(0, 145, 145, 0.22), transparent 60%),
+        radial-gradient(920px 540px at 10% -4%, rgba(96, 66, 236, 0.26), transparent 64%),
+        radial-gradient(760px 460px at 94% 16%, rgba(0, 145, 145, 0.19), transparent 58%),
         var(--bg);
+      background-repeat: no-repeat;
       color: var(--text);
-      line-height: 1.6;
+      line-height: 1.62;
+      -webkit-font-smoothing: antialiased;
     }
+
     a { color: var(--teal); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    .container { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+    a:focus-visible, button:focus-visible, summary:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 1080px;
+      margin: 0 auto;
+      padding-left: max(20px, env(safe-area-inset-left));
+      padding-right: max(20px, env(safe-area-inset-right));
+    }
+
+    /* Sticky frosted header */
     header {
-      position: sticky; top: 0; z-index: 20;
-      backdrop-filter: blur(14px);
-      background: rgba(16, 15, 22, 0.78);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      background: rgba(16, 15, 22, 0.84);
       border-bottom: 1px solid var(--border);
     }
     .nav {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 14px 0; gap: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 64px;
+      gap: 12px;
     }
-    .brand { display: flex; align-items: center; gap: 12px; color: var(--text); font-weight: 800; font-size: 1.08rem; }
-    .brand img { width: 34px; height: 34px; border-radius: 10px; object-fit: cover; flex-shrink: 0; }
-    .nav-links { display: flex; gap: 18px; font-size: 0.92rem; flex-wrap: wrap; }
-    .nav-links a { color: var(--muted); font-weight: 500; }
-    .nav-links a:hover { color: var(--text); text-decoration: none; }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      color: var(--text);
+      font-weight: 800;
+      font-size: 1.06rem;
+      letter-spacing: -0.015em;
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .brand:hover { text-decoration: none; }
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      object-fit: cover;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(96, 66, 236, 0.35);
+    }
 
-    .hero { padding: 48px 0 36px; text-align: center; }
+    /* Desktop navigation */
+    .nav-desktop {
+      display: none;
+      align-items: center;
+      gap: 6px;
+    }
+    .nav-desktop a.nav-item {
+      color: var(--muted);
+      font-size: 0.91rem;
+      font-weight: 500;
+      padding: 8px 12px;
+      border-radius: 999px;
+      white-space: nowrap;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+    .nav-desktop a.nav-item:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.06);
+      text-decoration: none;
+    }
+    .nav-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 15px;
+      border-radius: 999px;
+      background: var(--primary-solid);
+      color: #fff;
+      font-size: 0.86rem;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 6px 18px rgba(96, 66, 236, 0.32);
+      transition: background 0.15s ease, transform 0.15s ease;
+    }
+    .nav-cta:hover {
+      background: var(--primary-hover);
+      text-decoration: none;
+      transform: translateY(-1px);
+    }
+
+    /* Mobile controls */
+    .nav-mobile-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .menu-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      border: 1px solid var(--border-strong);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+      cursor: pointer;
+      padding: 0;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    .menu-toggle:hover {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(201, 190, 255, 0.38);
+    }
+    .menu-toggle .icon-close { display: none; }
+    .menu-toggle[aria-expanded="true"] .icon-open { display: none; }
+    .menu-toggle[aria-expanded="true"] .icon-close { display: block; }
+
+    /* Mobile dropdown menu */
+    .mobile-menu {
+      display: none;
+      border-top: 1px solid var(--border);
+      background: rgba(16, 15, 22, 0.96);
+      padding: 8px 0 14px;
+    }
+    .mobile-menu.is-open { display: block; }
+    .mobile-menu a {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      min-height: 46px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      color: var(--text);
+      font-size: 0.97rem;
+      font-weight: 500;
+      transition: background 0.15s ease;
+    }
+    .mobile-menu a:hover {
+      background: rgba(255, 255, 255, 0.06);
+      text-decoration: none;
+    }
+    .mobile-menu a svg { color: var(--subtle); flex-shrink: 0; }
+
+    @media (min-width: 768px) {
+      .nav { min-height: 70px; }
+      .nav-desktop { display: flex; }
+      .nav-desktop .nav-cta { margin-left: 8px; }
+      .nav-mobile-actions { display: none; }
+      .mobile-menu, .mobile-menu.is-open { display: none; }
+    }
+
+    /* Hero */
+    .hero {
+      padding: 44px 0 36px;
+      text-align: center;
+    }
     .pill {
-      display: inline-block; padding: 6px 14px; border-radius: 999px;
-      background: rgba(91, 60, 230, 0.22); border: 1px solid rgba(201, 190, 255, 0.36);
-      color: #E5DEFF; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(96, 66, 236, 0.18);
+      border: 1px solid rgba(201, 190, 255, 0.28);
+      color: #E7E1FF;
+      font-size: clamp(0.62rem, 2.75vw, 0.74rem);
+      font-weight: 700;
+      letter-spacing: 0.055em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      max-width: 100%;
+    }
+    .pill-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: var(--teal);
+      box-shadow: 0 0 8px var(--teal);
     }
     h1 {
-      font-size: clamp(2.1rem, 4.8vw, 3.45rem);
-      line-height: 1.12; margin: 18px 0 14px; letter-spacing: -0.02em;
+      font-size: clamp(1.88rem, 5.2vw, 3.35rem);
+      line-height: 1.13;
+      margin: 20px auto 16px;
+      max-width: 860px;
+      letter-spacing: -0.025em;
+      text-wrap: balance;
+      font-weight: 800;
     }
     .hero p.lead {
-      max-width: 740px; margin: 0 auto 28px; color: var(--muted); font-size: 1.08rem;
+      max-width: 700px;
+      margin: 0 auto 30px;
+      color: var(--muted);
+      font-size: clamp(0.98rem, 1.8vw, 1.1rem);
+      line-height: 1.66;
     }
-    .cta-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-bottom: 34px; }
+    .hero p.lead strong { color: var(--text); font-weight: 600; }
+
+    .cta-row {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 11px;
+      margin-bottom: 36px;
+    }
     .btn {
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 13px 22px; border-radius: 999px; font-weight: 700; font-size: 0.96rem;
-      border: 1px solid var(--border); transition: transform 0.15s ease, background 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      width: 100%;
+      max-width: 340px;
+      padding: 13px 22px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.94rem;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     }
     .btn:hover { text-decoration: none; transform: translateY(-1px); }
-    .btn-primary { background: var(--primary-solid); border-color: rgba(201,190,255,0.4); color: #fff; }
-    .btn-secondary { background: var(--surface-high); color: var(--text); }
-    .btn-teal { background: rgba(0, 79, 79, 0.72); border-color: rgba(127, 213, 212, 0.42); color: #BAF5F4; }
-    .hero-banner {
-      width: 100%; max-width: 100%; height: auto; aspect-ratio: 2 / 1;
-      object-fit: cover; border-radius: 24px; border: 1px solid var(--border);
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
-      display: block;
+    .btn-primary {
+      background: linear-gradient(135deg, #6849F2 0%, #5236DC 100%);
+      color: #fff;
+      box-shadow: 0 10px 26px rgba(88, 58, 232, 0.36);
+    }
+    .btn-primary:hover { background: linear-gradient(135deg, #7658FF 0%, #5E42E8 100%); }
+    .btn-teal {
+      background: var(--teal-dim);
+      border-color: rgba(127, 213, 212, 0.34);
+      color: #C2F7F6;
+    }
+    .btn-teal:hover { background: rgba(0, 128, 128, 0.42); }
+    .btn-secondary {
+      background: var(--surface-elevated);
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+    .btn-secondary:hover { background: #2D2A40; }
+
+    @media (min-width: 600px) {
+      .hero { padding: 62px 0 44px; }
+      .cta-row { flex-direction: row; flex-wrap: wrap; gap: 12px; margin-bottom: 44px; }
+      .btn { width: auto; max-width: none; }
     }
 
-    section { padding: 48px 0; }
-    h2 { font-size: 1.75rem; margin: 0 0 10px; letter-spacing: -0.015em; }
-    .section-sub { color: var(--muted); margin: 0 0 26px; max-width: 720px; }
+    /* Seamless border-free hero banner */
+    .hero-banner-frame {
+      border-radius: 20px;
+      overflow: hidden;
+      background: #100F16;
+      box-shadow: 0 26px 64px rgba(0, 0, 0, 0.56);
+    }
+    .hero-banner {
+      width: 100%;
+      max-width: 100%;
+      height: auto;
+      aspect-ratio: 2 / 1;
+      object-fit: cover;
+      display: block;
+      border: 0;
+    }
+    @media (min-width: 768px) {
+      .hero-banner-frame { border-radius: 24px; }
+    }
+
+    /* Sections */
+    section {
+      padding: 48px 0;
+      scroll-margin-top: 76px;
+    }
+    @media (min-width: 768px) {
+      section { padding: 64px 0; }
+    }
+    .eyebrow {
+      display: inline-block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--teal);
+      margin-bottom: 8px;
+    }
+    h2 {
+      font-size: clamp(1.48rem, 3.4vw, 2.05rem);
+      line-height: 1.2;
+      margin: 0 0 10px;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+    .section-sub {
+      color: var(--muted);
+      margin: 0 0 28px;
+      max-width: 680px;
+      font-size: 0.99rem;
+    }
+
+    /* Responsive cards grid */
     .grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+      gap: 16px;
     }
     .card {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 22px; padding: 22px;
+      min-width: 0;
+      background: linear-gradient(180deg, rgba(30, 28, 43, 0.92) 0%, rgba(22, 21, 32, 0.92) 100%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      transition: border-color 0.18s ease, transform 0.18s ease;
     }
-    .card h3 { margin: 0 0 8px; font-size: 1.08rem; color: var(--primary); }
-    .card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+    .card:hover {
+      border-color: rgba(201, 190, 255, 0.24);
+      transform: translateY(-2px);
+    }
+    .card-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: rgba(96, 66, 236, 0.18);
+      border: 1px solid rgba(201, 190, 255, 0.18);
+      color: var(--primary);
+      margin-bottom: 14px;
+    }
+    .card-icon.teal {
+      background: rgba(0, 128, 128, 0.22);
+      border-color: rgba(127, 213, 212, 0.22);
+      color: var(--teal);
+    }
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 1.05rem;
+      color: var(--text);
+      font-weight: 700;
+    }
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.93rem;
+      line-height: 1.58;
+    }
+    .card code, section code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.85em;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 1px 6px;
+      border-radius: 6px;
+      color: #E7E1FF;
+      word-break: break-word;
+    }
 
+    /* Verification block */
     .verify-box {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 22px; padding: 22px; overflow-x: auto;
+      min-width: 0;
+      max-width: 100%;
+      background: linear-gradient(180deg, rgba(30, 28, 43, 0.94) 0%, rgba(22, 21, 32, 0.94) 100%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+    }
+    .verify-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .verify-label {
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: var(--text);
+    }
+    .copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(127, 213, 212, 0.14);
+      border: 1px solid rgba(127, 213, 212, 0.28);
+      color: #BAF5F4;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .copy-btn:hover { background: rgba(127, 213, 212, 0.24); }
+    .fingerprint {
+      display: block;
+      word-break: break-all;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.83rem;
+      line-height: 1.55;
+      color: var(--teal);
+      background: rgba(11, 10, 16, 0.72);
+      border: 1px solid rgba(127, 213, 212, 0.16);
+      border-radius: 12px;
+      padding: 12px 14px;
     }
     pre {
-      margin: 10px 0 0; padding: 14px; border-radius: 14px;
-      background: #0B0A10; border: 1px solid var(--border);
-      color: #E5DEFF; font-size: 0.85rem; overflow-x: auto;
+      margin: 14px 0 0;
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: #0B0A10;
+      border: 1px solid var(--border);
+      color: #E5DEFF;
+      font-size: 0.83rem;
+      line-height: 1.55;
+      overflow-x: auto;
+      max-width: 100%;
     }
-    .fingerprint {
-      word-break: break-all; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.84rem; color: var(--teal);
-    }
+    pre code { background: none; padding: 0; color: inherit; word-break: normal; }
 
+    /* FAQ accordions */
+    .faq-list { display: grid; gap: 10px; }
     details {
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 16px; padding: 16px 20px; margin-bottom: 10px;
+      background: linear-gradient(180deg, rgba(28, 26, 40, 0.9) 0%, rgba(21, 20, 31, 0.9) 100%);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 4px 20px;
+      transition: border-color 0.15s ease;
     }
-    summary { cursor: pointer; font-weight: 700; color: var(--text); }
-    details p { margin: 10px 0 0; color: var(--muted); font-size: 0.95rem; }
+    details[open] { border-color: rgba(201, 190, 255, 0.26); }
+    summary {
+      list-style: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 15px 0;
+      font-weight: 700;
+      font-size: 0.97rem;
+      color: var(--text);
+    }
+    summary::-webkit-details-marker { display: none; }
+    .faq-plus {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: rgba(201, 190, 255, 0.12);
+      color: var(--primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      font-size: 1.05rem;
+      font-weight: 600;
+      line-height: 1;
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
+    details[open] .faq-plus {
+      transform: rotate(45deg);
+      background: rgba(96, 66, 236, 0.3);
+    }
+    details p {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 0.93rem;
+      line-height: 1.62;
+    }
 
+    /* Footer */
     footer {
-      border-top: 1px solid var(--border); padding: 28px 0 40px;
-      color: var(--muted); font-size: 0.88rem; text-align: center;
+      border-top: 1px solid var(--border);
+      padding: 32px 0 42px;
+      color: var(--subtle);
+      font-size: 0.87rem;
+      text-align: center;
     }
-    footer a { color: var(--primary); }
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px 20px;
+      margin-bottom: 12px;
+    }
+    .footer-links a { color: var(--primary); font-weight: 500; }
+    footer p { margin: 6px 0; }
   </style>
 </head>
 <body>
   <header>
-    <div class="container nav">
-      <a class="brand" href="#">
-        <img src="assets/icon.png" alt="CrossProfile icon" />
-        <span>CrossProfile</span>
-      </a>
-      <nav class="nav-links" aria-label="Primary">
-        <a href="#features">What It Does</a>
-        <a href="#privacy">Privacy</a>
-        <a href="#verify">Verify APK</a>
-        <a href="#faq">FAQ</a>
-        <a href="https://github.com/Shroud15/CrossProfile">GitHub</a>
-      </nav>
+    <div class="container">
+      <div class="nav">
+        <a class="brand" href="#">
+          <img src="assets/icon.png" alt="CrossProfile icon" width="34" height="34" />
+          <span>CrossProfile</span>
+        </a>
+
+        <nav class="nav-desktop" aria-label="Primary">
+          <a class="nav-item" href="#features">What It Does</a>
+          <a class="nav-item" href="#privacy">Privacy</a>
+          <a class="nav-item" href="#verify">Verify APK</a>
+          <a class="nav-item" href="#faq">FAQ</a>
+          <a class="nav-item" href="https://github.com/Shroud15/CrossProfile">GitHub</a>
+          <a class="nav-cta" href="https://github.com/Shroud15/CrossProfile/releases/latest">Download</a>
+        </nav>
+
+        <div class="nav-mobile-actions">
+          <a class="nav-cta" href="https://github.com/Shroud15/CrossProfile/releases/latest">Download</a>
+          <button
+            type="button"
+            class="menu-toggle"
+            id="menu-toggle"
+            aria-label="Open navigation menu"
+            aria-expanded="false"
+            aria-controls="mobile-menu"
+          >
+            <svg class="icon-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+              <line x1="4" y1="7" x2="20" y2="7" />
+              <line x1="4" y1="12" x2="20" y2="12" />
+              <line x1="4" y1="17" x2="20" y2="17" />
+            </svg>
+            <svg class="icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true">
+              <line x1="6" y1="6" x2="18" y2="18" />
+              <line x1="18" y1="6" x2="6" y2="18" />
+            </svg>
+          </button>
+        </div>
+      </div>
     </div>
+
+    <nav class="mobile-menu" id="mobile-menu" aria-label="Mobile navigation">
+      <div class="container">
+        <a href="#features"><span>What It Does</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></a>
+        <a href="#privacy"><span>Privacy</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></a>
+        <a href="#verify"><span>Verify APK</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></a>
+        <a href="#faq"><span>FAQ</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></a>
+        <a href="https://github.com/Shroud15/CrossProfile"><span>GitHub Repository</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg></a>
+      </div>
+    </nav>
   </header>
 
   <main class="container">
     <section class="hero">
-      <span class="pill">OPEN-SOURCE · NO ROOT · ANDROID 9.0–16+ · MIT</span>
-      <h1>Connect Facebook ⇄ Instagram — or Spot Who's on Any Screen</h1>
+      <span class="pill"><span class="pill-dot" aria-hidden="true"></span>Open-Source · No Root · Android 9–16+ · MIT</span>
+      <h1>Connect <span style="white-space:nowrap">Facebook ⇄ Instagram</span><br />or Spot Who's on Any Screen</h1>
       <p class="lead">
         <strong>CrossProfile</strong> automatically jumps between someone's Facebook and Instagram profiles in one tap (Multi-Detection off).
         And on <strong>any other app, video, or photo</strong>, just tap the floating bubble or top Quick Settings tile to spot up to
         6 people and celebrities on screen and pop up their profiles ranked highest to lowest confidence.
       </p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/Shroud15/CrossProfile/releases/latest">Download APK (v1.0.0)</a>
-        <a class="btn btn-teal" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Shroud15/CrossProfile">Add to Obtainium</a>
-        <a class="btn btn-secondary" href="https://github.com/Shroud15/CrossProfile">View Source on GitHub</a>
+        <a class="btn btn-primary" href="https://github.com/Shroud15/CrossProfile/releases/latest">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Download APK (v1.0.0)</span>
+        </a>
+        <a class="btn btn-teal" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Shroud15/CrossProfile">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          <span>Add to Obtainium</span>
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/Shroud15/CrossProfile">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.11.79-.25.79-.56 0-.27-.01-1.17-.02-2.12-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>
+          <span>View Source on GitHub</span>
+        </a>
       </div>
-      <img class="hero-banner" src="assets/banner.png" alt="CrossProfile — Facebook to Instagram and Any-Screen Celebrity Finder" width="1600" height="800" />
+      <div class="hero-banner-frame">
+        <img class="hero-banner" src="assets/banner.png" alt="CrossProfile — Facebook to Instagram and Any-Screen Celebrity Finder" width="1600" height="800" />
+      </div>
     </section>
 
     <section id="features">
+      <span class="eyebrow">Features</span>
       <h2>One Tap. Anywhere on Your Phone.</h2>
       <p class="section-sub">Stop copying names, switching apps, and scrolling through lookalike accounts.</p>
       <div class="grid">
         <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          </div>
           <h3>Automatic FB ⇄ IG Redirect</h3>
           <p>With Multi-Detection off, tapping on Facebook automatically opens Instagram—and tapping on Instagram automatically opens Facebook (supports Lite apps too).</p>
         </div>
         <div class="card">
+          <div class="card-icon teal" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          </div>
           <h3>Works on Any App or Screen</h3>
           <p>Watching a video, reading an article, or browsing any page? You don't need Facebook or Instagram open. Tap the floating bubble or top Quick Settings tile anywhere to find who is on screen.</p>
         </div>
         <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          </div>
           <h3>Multi-Detection &amp; Celebrity Recognition</h3>
           <p>Turn on Multi-Detection to spot up to 6 distinct people or celebrities in a single screen—on Facebook, Instagram, or any other app—even without their names written in text.</p>
         </div>
         <div class="card">
+          <div class="card-icon teal" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </div>
           <h3>Confidence-Ranked Results Bubble</h3>
           <p>Shows discovered Facebook &amp; Instagram handles right over your screen in a dismissible floating bubble, ordered from highest-confidence best match down to lower-confidence profiles.</p>
         </div>
         <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          </div>
           <h3>Tile, Bubble &amp; Saved Photos</h3>
           <p>Trigger from the Quick Settings tile at the top, a customizable draggable Floating Bubble, or pick any screenshot directly from the Home screen.</p>
         </div>
         <div class="card">
+          <div class="card-icon teal" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+          </div>
           <h3>History &amp; Zoomable Screenshots</h3>
           <p>Open any past search in full screen to review every detail, and tap the preview inside to inspect the screenshot with pinch and double-tap zoom.</p>
         </div>
@@ -307,18 +788,28 @@
     </section>
 
     <section id="privacy">
+      <span class="eyebrow">Privacy &amp; Security</span>
       <h2>Privacy &amp; Security by Design</h2>
       <p class="section-sub">Zero telemetry, zero analytics, zero intermediary servers. Everything sensitive stays on your phone.</p>
       <div class="grid">
         <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
           <h3>Android Keystore Encryption</h3>
           <p>No developer subscription—bring your own Gemini or DeepSeek API key, encrypted at rest with AES-256-GCM, sent strictly in HTTP headers, redacted from logs, and excluded from backups.</p>
         </div>
         <div class="card">
+          <div class="card-icon teal" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </div>
           <h3>Minimal Accessibility Scope</h3>
           <p><code>canRetrieveWindowContent="false"</code> ensures CrossProfile never reads window text—only the active app name and screenshots you trigger yourself.</p>
         </div>
         <div class="card">
+          <div class="card-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          </div>
           <h3>Open &amp; Verifiable</h3>
           <p>MIT-licensed source code, public GitHub Actions builds, stripped Play metadata, and optional on-device screening to save tokens on empty captures.</p>
         </div>
@@ -326,55 +817,110 @@
     </section>
 
     <section id="verify">
+      <span class="eyebrow">Verification</span>
       <h2>Verify Your Release APK</h2>
       <p class="section-sub">Every tagged GitHub Release is signed with a dedicated 4,096-bit RSA key and includes <code>SHA256SUMS.txt</code>.</p>
       <div class="verify-box">
-        <div><strong>Official Release Signing Certificate SHA-256:</strong></div>
-        <div class="fingerprint">18:F0:F7:15:48:87:CB:F6:F7:6A:62:F7:E2:EA:E8:13:77:64:5E:4C:C1:C6:06:57:95:8C:54:BE:F3:AB:59:66</div>
-        <pre>sha256sum -c SHA256SUMS.txt
-apksigner verify --print-certs CrossProfile-v1.0.0-release.apk</pre>
+        <div class="verify-head">
+          <span class="verify-label">Official Release Signing Certificate SHA-256</span>
+          <button type="button" class="copy-btn" id="copy-sha">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span id="copy-sha-label">Copy SHA-256</span>
+          </button>
+        </div>
+        <code class="fingerprint" id="sha-fingerprint">18:F0:F7:15:48:87:CB:F6:F7:6A:62:F7:E2:EA:E8:13:77:64:5E:4C:C1:C6:06:57:95:8C:54:BE:F3:AB:59:66</code>
+        <pre><code>sha256sum -c SHA256SUMS.txt
+apksigner verify --print-certs CrossProfile-v1.0.0-release.apk</code></pre>
       </div>
     </section>
 
     <section id="faq">
+      <span class="eyebrow">FAQ</span>
       <h2>Frequently Asked Questions</h2>
-      <details>
-        <summary>Can I use CrossProfile outside Facebook and Instagram to find who is in a photo or video?</summary>
-        <p>Yes. You can be on YouTube, Chrome, X, Reddit, a photo gallery, or any other app on your phone. Tap the floating bubble or top Quick Settings tile directly there to identify people or celebrities on screen—even without their names written in text—and see their matching Facebook and Instagram handles in a floating bubble, ranked from highest to lowest confidence.</p>
-      </details>
-      <details>
-        <summary>Does it automatically open Instagram from Facebook (and Facebook from Instagram)?</summary>
-        <p>Yes. When Multi-Detection is turned off, tapping on Facebook automatically finds and opens the matching Instagram profile, and tapping on Instagram automatically finds and opens the matching Facebook profile (including FB Lite and IG Lite). Turn Multi-Detection on to detect up to 6 people at once and show every match in the floating results bubble.</p>
-      </details>
-      <details>
-        <summary>How does CrossProfile compare to Google Lens, Circle to Search, or paid face-search apps?</summary>
-        <p>Unlike general visual search tools, CrossProfile is built specifically to take you straight from Facebook to Instagram (and back), detect up to 6 people at once, and pop up confidence-ranked FB &amp; IG handles over any app. It has no developer subscription or trackers—you bring your own Gemini or DeepSeek API key (provider free-tier or usage terms apply)—and it uses vision-model identification rather than a proprietary biometric face database.</p>
-      </details>
-      <details>
-        <summary>Does CrossProfile require root or send data to a developer server?</summary>
-        <p>No. It runs on standard Android 9.0–16+ devices without root and has no backend server. Your API key is encrypted locally with Android Keystore AES-256-GCM, excluded from backups, and never logged. Accessibility uses <code>canRetrieveWindowContent="false"</code> so it never reads window text.</p>
-      </details>
-      <details>
-        <summary>What happens if a search page asks for human verification?</summary>
-        <p>CrossProfile never attempts to solve or bypass CAPTCHAs. If a verification or consent page appears, it opens interactively so you can complete it directly.</p>
-      </details>
-      <details>
-        <summary>How can I verify that my downloaded APK is authentic and auto-update it?</summary>
-        <p>Every GitHub Release includes <code>SHA256SUMS.txt</code> covering both Release and Debug APKs so you can verify checksums and the signing certificate SHA-256 fingerprint with <code>apksigner</code>. Use the <strong>Add to Obtainium</strong> button to subscribe directly to GitHub Releases for automatic updates.</p>
-      </details>
+      <div class="faq-list">
+        <details>
+          <summary><span>Can I use CrossProfile outside Facebook and Instagram to find who is in a photo or video?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+          <p>Yes. You can be on YouTube, Chrome, X, Reddit, a photo gallery, or any other app on your phone. Tap the floating bubble or top Quick Settings tile directly there to identify people or celebrities on screen—even without their names written in text—and see their matching Facebook and Instagram handles in a floating bubble, ranked from highest to lowest confidence.</p>
+        </details>
+        <details>
+          <summary><span>Does it automatically open Instagram from Facebook (and Facebook from Instagram)?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+          <p>Yes. When Multi-Detection is turned off, tapping on Facebook automatically finds and opens the matching Instagram profile, and tapping on Instagram automatically finds and opens the matching Facebook profile (including FB Lite and IG Lite). Turn Multi-Detection on to detect up to 6 people at once and show every match in the floating results bubble.</p>
+        </details>
+        <details>
+          <summary><span>How does CrossProfile compare to Google Lens, Circle to Search, or paid face-search apps?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+          <p>Unlike general visual search tools, CrossProfile is built specifically to take you straight from Facebook to Instagram (and back), detect up to 6 people at once, and pop up confidence-ranked FB &amp; IG handles over any app. It has no developer subscription or trackers—you bring your own Gemini or DeepSeek API key (provider free-tier or usage terms apply)—and it uses vision-model identification rather than a proprietary biometric face database.</p>
+        </details>
+        <details>
+          <summary><span>Does CrossProfile require root or send data to a developer server?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+          <p>No. It runs on standard Android 9.0–16+ devices without root and has no backend server. Your API key is encrypted locally with Android Keystore AES-256-GCM, excluded from backups, and never logged. Accessibility uses <code>canRetrieveWindowContent="false"</code> so it never reads window text.</p>
+        </details>
+        <details>
+          <summary><span>What happens if a search page asks for human verification?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+          <p>CrossProfile never attempts to solve or bypass CAPTCHAs. If a verification or consent page appears, it opens interactively so you can complete it directly.</p>
+        </details>
+        <details>
+          <summary><span>How can I verify that my downloaded APK is authentic and auto-update it?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+          <p>Every GitHub Release includes <code>SHA256SUMS.txt</code> covering both Release and Debug APKs so you can verify checksums and the signing certificate SHA-256 fingerprint with <code>apksigner</code>. Use the <strong>Add to Obtainium</strong> button to subscribe directly to GitHub Releases for automatic updates.</p>
+        </details>
+      </div>
     </section>
   </main>
 
   <footer>
     <div class="container">
-      <p>
-        <strong>CrossProfile</strong> · Open Source under the <a href="https://github.com/Shroud15/CrossProfile/blob/main/LICENSE">MIT License</a> ·
-        Built by <a href="https://github.com/Shroud15">Shroud15</a> ·
-        <a href="https://github.com/Shroud15/CrossProfile/blob/main/SECURITY.md">Security</a> ·
+      <div class="footer-links">
+        <a href="https://github.com/Shroud15/CrossProfile">GitHub</a>
+        <a href="https://github.com/Shroud15/CrossProfile/releases/latest">Releases</a>
+        <a href="https://github.com/Shroud15/CrossProfile/blob/main/LICENSE">MIT License</a>
+        <a href="https://github.com/Shroud15/CrossProfile/blob/main/SECURITY.md">Security</a>
         <a href="https://github.com/Shroud15/CrossProfile/blob/main/ARCHITECTURE_AND_TESTING.md">Architecture</a>
-      </p>
+      </div>
+      <p><strong>CrossProfile</strong> · Built by <a href="https://github.com/Shroud15">Shroud15</a></p>
       <p>Independent project — not affiliated with Meta (Facebook/Instagram), Google, Brave Software, or DeepSeek.</p>
     </div>
   </footer>
+
+  <script>
+    (function () {
+      var toggle = document.getElementById('menu-toggle');
+      var menu = document.getElementById('mobile-menu');
+      if (toggle && menu) {
+        function closeMenu() {
+          menu.classList.remove('is-open');
+          toggle.setAttribute('aria-expanded', 'false');
+          toggle.setAttribute('aria-label', 'Open navigation menu');
+        }
+        toggle.addEventListener('click', function () {
+          var isOpen = menu.classList.toggle('is-open');
+          toggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+          toggle.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
+        });
+        menu.querySelectorAll('a').forEach(function (link) {
+          link.addEventListener('click', closeMenu);
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') closeMenu();
+        });
+        window.addEventListener('resize', function () {
+          if (window.innerWidth >= 768) closeMenu();
+        });
+      }
+
+      var copyBtn = document.getElementById('copy-sha');
+      var copyLabel = document.getElementById('copy-sha-label');
+      var fp = document.getElementById('sha-fingerprint');
+      if (copyBtn && copyLabel && fp) {
+        copyBtn.addEventListener('click', function () {
+          var text = fp.textContent.trim();
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+              copyLabel.textContent = 'Copied!';
+              setTimeout(function () { copyLabel.textContent = 'Copy SHA-256'; }, 1800);
+            }).catch(function () {});
+          }
+        });
+      }
+    })();
+  </script>
 </body>
 </html>
