@@ -143,16 +143,16 @@ fun SettingsScreen(
                                 tint = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                "Search Engine",
+                                "Fallback Search Engine",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                         Text(
                             text = if (prefs.searchEngine == SearchEngine.GOOGLE) {
-                                "Uses Google Search inside the embedded WebView with deep DOM, Shadow DOM, redirect unwrapping, and hydration script scraping."
+                                "Used only as a fallback when Wikidata & native username/link-in-bio pivots don't return enough verified matches. Scrapes Google Search in-app across all platforms."
                             } else {
-                                "Uses Brave Search inside the embedded WebView with full-page no-scroll extraction."
+                                "Used only as a fallback when Wikidata & native username/link-in-bio pivots don't return enough verified matches. Scrapes Brave Search in-app across all platforms."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -213,9 +213,9 @@ fun SettingsScreen(
                     icon = CrossProfileIcons.AutoAwesome,
                     title = "Multi-Detection",
                     subtitle = if (prefs.multiDetectionEnabled) {
-                        "ON: Detects up to 6 visible names & public figures via your active AI provider. Shows all matching FB & IG links."
+                        "ON: Detects up to 6 visible names & public figures and shows matching profiles across Instagram, Facebook, YouTube, TikTok, X & more."
                     } else {
-                        "OFF (default): Focuses on the primary profile shown in the screenshot."
+                        "OFF (default): Focuses on the primary profile (FB ⇄ IG auto-open + extra handles minimized in bubble)."
                     },
                     badgeText = if (prefs.multiDetectionEnabled) "On" else "Off",
                     badgePositive = prefs.multiDetectionEnabled,
@@ -376,8 +376,32 @@ fun SettingsScreen(
                 ExpressiveSettingCard(
                     icon = Icons.Rounded.Info,
                     title = "About CrossProfile",
-                    subtitle = "Architecture, platform limits, security notes, and version 1.0.0.",
+                    subtitle = "Architecture, OSINT engines, open-source credits, and version ${com.shroud.crossprofile.BuildConfig.VERSION_NAME}.",
                     onClick = onOpenAbout
+                )
+            }
+        }
+
+        // Bottom-left Open-Source Credits & Attribution block
+        item {
+            Spacer(Modifier.height(6.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+                horizontalAlignment = Alignment.Start
+            ) {
+                Text(
+                    text = "CrossProfile v${com.shroud.crossprofile.BuildConfig.VERSION_NAME} • Open Source (MIT)",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = "Credits & Data Sources: Wikidata (CC0 1.0) • Maigret & Sherlock rule patterns (MIT) • ClearURLs tracking rules • OpenCV Zoo YuNet (MIT) • PaddleOCR PP-OCRv3 (Apache 2.0) • ONNX Runtime (MIT) • OkHttp (Apache 2.0) • Jsoup (MIT)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline
                 )
             }
         }

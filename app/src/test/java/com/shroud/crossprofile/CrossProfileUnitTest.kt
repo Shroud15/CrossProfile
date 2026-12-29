@@ -688,4 +688,215 @@ class CrossProfileUnitTest {
         assertFalse(redacted.contains("sk-1234567890abcdef12345678"))
         assertTrue(redacted.contains("[REDACTED]"))
     }
+
+    // --- v1.1.0 Global OSINT Engines & Multi-Platform Tests ---
+
+    @Test
+    fun urlSanitizer_stripsTrackersAndPreservesFacebookProfileId() {
+        assertEquals(
+            "https://www.instagram.com/example/",
+            com.shroud.crossprofile.osint.UrlSanitizer.clean("https://www.instagram.com/example/?igsh=abc123&utm_source=ig_web")
+        )
+        assertEquals(
+            "https://www.facebook.com/profile.php?id=10001234567890",
+            com.shroud.crossprofile.osint.UrlSanitizer.clean("https://www.facebook.com/profile.php?id=10001234567890&fbclid=IwAR999&mibextid=ZbWKwL")
+        )
+    }
+
+    @Test
+    fun usernameValidator_supportsGlobalPlatformsAndRejectsUnsafeUrls() {
+        assertEquals(
+            "https://www.youtube.com/@mkbhd",
+            UsernameValidator.validateAndBuild("@mkbhd", SocialPlatform.YOUTUBE)?.canonicalUrl
+        )
+        assertEquals(
+            "https://www.youtube.com/channel/UCBJycsmduvYEL83R_U4JriQ",
+            UsernameValidator.validateAndBuild("UCBJycsmduvYEL83R_U4JriQ", SocialPlatform.YOUTUBE)?.canonicalUrl
+        )
+        assertEquals(
+            "https://www.tiktok.com/@charlidamelio",
+            UsernameValidator.validateAndBuild("@charlidamelio", SocialPlatform.TIKTOK)?.canonicalUrl
+        )
+        assertEquals(
+            "https://x.com/example_user",
+            UsernameValidator.validateAndBuild("@example_user", SocialPlatform.X)?.canonicalUrl
+        )
+        assertEquals(
+            "https://www.threads.net/@zuck",
+            UsernameValidator.validateAndBuild("@zuck", SocialPlatform.THREADS)?.canonicalUrl
+        )
+        assertEquals(
+            "https://www.snapchat.com/add/example.snap",
+            UsernameValidator.validateAndBuild("example.snap", SocialPlatform.SNAPCHAT)?.canonicalUrl
+        )
+        assertEquals(
+            "https://www.linkedin.com/in/satyanadella/",
+            UsernameValidator.validateAndBuild("in/satyanadella", SocialPlatform.LINKEDIN)?.canonicalUrl
+        )
+        assertEquals(
+            "https://www.reddit.com/user/spez/",
+            UsernameValidator.validateAndBuild("u/spez", SocialPlatform.REDDIT)?.canonicalUrl
+        )
+        assertEquals(
+            "https://www.twitch.tv/shroud",
+            UsernameValidator.validateAndBuild("shroud", SocialPlatform.TWITCH)?.canonicalUrl
+        )
+        assertEquals(
+            "https://t.me/telegram",
+            UsernameValidator.validateAndBuild("@telegram", SocialPlatform.TELEGRAM)?.canonicalUrl
+        )
+        assertEquals(
+            "https://bsky.app/profile/bsky.app",
+            UsernameValidator.validateAndBuild("bsky.app", SocialPlatform.BLUESKY)?.canonicalUrl
+        )
+        assertEquals(
+            "https://github.com/torvalds",
+            UsernameValidator.validateAndBuild("torvalds", SocialPlatform.GITHUB)?.canonicalUrl
+        )
+        assertEquals(
+            "https://www.imdb.com/name/nm0000138/",
+            UsernameValidator.validateAndBuild("nm0000138", SocialPlatform.IMDB)?.canonicalUrl
+        )
+        assertNull(UsernameValidator.validateAndBuild("http://insecure.example/user", SocialPlatform.WEBSITE))
+        assertNull(UsernameValidator.validateAndBuild("https://127.0.0.1/admin", SocialPlatform.WEBSITE))
+        assertNull(UsernameValidator.validateAndBuild("https://localhost:8080/x", SocialPlatform.OTHER))
+        assertNotNull(UsernameValidator.validateAndBuild("SoundCloud", SocialPlatform.OTHER, "https://soundcloud.com/example"))
+    }
+
+    @Test
+    fun wikidataParser_extractsOfficialGlobalHandlesAndRejectsDisambiguation() {
+        val raw = """
+            {
+              "entities": {
+                "Q999": {
+                  "labels": { "en": { "value": "Sample Actor" } },
+                  "descriptions": { "en": { "value": "Wikimedia disambiguation page" } },
+                  "claims": { "P31": [{ "mainsnak": { "datavalue": { "value": { "id": "Q4167410" } } } }] }
+                },
+                "Q12345": {
+                  "labels": { "en": { "value": "Sample Actor" } },
+                  "descriptions": { "en": { "value": "Indian actor and producer" } },
+                  "claims": {
+                    "P31": [{ "mainsnak": { "datavalue": { "value": { "id": "Q5" } } } }],
+                    "P2003": [{ "mainsnak": { "datavalue": { "value": "sampleactor" } } }],
+                    "P2013": [{ "mainsnak": { "datavalue": { "value": "SampleActorOfficial" } } }],
+                    "P11245": [{ "mainsnak": { "datavalue": { "value": "sampleactor" } } }],
+                    "P7085": [{ "mainsnak": { "datavalue": { "value": "sampleactor_tt" } } }],
+                    "P2002": [{ "mainsnak": { "datavalue": { "value": "sampleactorx" } } }],
+                    "P856": [{ "mainsnak": { "datavalue": { "value": "https://sampleactor.example" } } }]
+                  },
+                  "sitelinks": { "enwiki": { "title": "Sample Actor" } }
+                }
+              }
+            }
+        """.trimIndent()
+        val res = com.shroud.crossprofile.osint.WikidataOsintClient.parseEntitiesForPerson(raw, "Sample Actor", "actor")
+        assertEquals("Q12345", res.entityId)
+        val plats = res.matches.map { it.destinationPlatform }.toSet()
+        assertTrue(SocialPlatform.INSTAGRAM in plats)
+        assertTrue(SocialPlatform.FACEBOOK in plats)
+        assertTrue(SocialPlatform.YOUTUBE in plats)
+        assertTrue(SocialPlatform.TIKTOK in plats)
+        assertTrue(SocialPlatform.X in plats)
+        assertTrue(SocialPlatform.WEBSITE in plats)
+        assertTrue(SocialPlatform.WIKIPEDIA in plats)
+        assertEquals(listOf("https://sampleactor.example"), res.officialWebsites)
+    }
+
+    @Test
+    fun usernamePivot_parsesRelMeJsonLdAndLinkBioAnchors() {
+        val html = """
+            <html>
+            <head>
+              <script type="application/ld+json">
+                {"@context":"https://schema.org","@type":"Person","sameAs":["https://www.tiktok.com/@creatorx","https://www.youtube.com/@creatorx"]}
+              </script>
+            </head>
+            <body>
+              <a rel="me" href="https://bsky.app/profile/creatorx.bsky.social">Bluesky</a>
+              <a href="https://www.instagram.com/creatorx/?igsh=track123">IG</a>
+              <a href="https://soundcloud.com/creatorx">SC</a>
+            </body>
+            </html>
+        """.trimIndent()
+        val links = com.shroud.crossprofile.osint.UsernamePivotClient.parseSocialLinksFromHtml(
+            html, "https://linktr.ee/creatorx", "Creator X"
+        )
+        assertTrue(links.any { it.destinationPlatform == SocialPlatform.TIKTOK && it.username == "creatorx" })
+        assertTrue(links.any { it.destinationPlatform == SocialPlatform.YOUTUBE && it.username == "creatorx" })
+        assertTrue(links.any { it.destinationPlatform == SocialPlatform.BLUESKY && it.confidence >= 0.90 })
+        assertTrue(links.any { it.destinationPlatform == SocialPlatform.INSTAGRAM && !it.canonicalUrl.contains("igsh") })
+        assertTrue(links.any { it.destinationPlatform == SocialPlatform.OTHER && it.customPlatformName == "SoundCloud" })
+    }
+
+    @Test
+    fun globalOsintResolver_strictFallbackGateWorks() {
+        val igOnly = listOf(
+            com.shroud.crossprofile.core.model.MultiProfileMatch(
+                personName = "Alice",
+                destinationPlatform = SocialPlatform.INSTAGRAM,
+                username = "alice",
+                canonicalUrl = "https://www.instagram.com/alice/",
+                confidence = 0.97,
+                isTopMatch = true
+            )
+        )
+        val igAndFb = igOnly + com.shroud.crossprofile.core.model.MultiProfileMatch(
+            personName = "Alice",
+            destinationPlatform = SocialPlatform.FACEBOOK,
+            username = "alice.fb",
+            canonicalUrl = "https://www.facebook.com/alice.fb/",
+            confidence = 0.97,
+            isTopMatch = true
+        )
+        assertTrue(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(emptyList(), null, true))
+        assertTrue(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igOnly, SocialPlatform.FACEBOOK, false))
+        assertTrue(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igOnly, SocialPlatform.INSTAGRAM, false))
+        assertFalse(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igAndFb, SocialPlatform.INSTAGRAM, false))
+        assertTrue(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igOnly, null, true))
+        assertFalse(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igAndFb, null, true))
+    }
+
+    @Test
+    fun searchQueryBuilder_and_globalStage2Parser_coverAllPlatforms() {
+        val q = SearchQueryBuilder.buildAllSocialsQuery("Example Star", "@examplestar")
+        assertTrue(q.contains("YouTube") && q.contains("TikTok") && q.contains("Instagram") && q.contains("Facebook"))
+
+        val sysPrompt = JsonExtractionParser.buildGlobalSecondStageSystemPrompt()
+        assertTrue(sysPrompt.contains("YOUTUBE") && sysPrompt.contains("TIKTOK") && sysPrompt.contains("OTHER"))
+
+        val raw = """
+            {
+              "person_name": "Example Star",
+              "uncertain": false,
+              "profiles": [
+                { "platform": "YOUTUBE", "username": "@examplestar", "confidence": 0.96, "is_high_confidence": true, "reason": "Official YT" },
+                { "platform": "TIKTOK", "username": "examplestar", "confidence": 0.91, "is_high_confidence": true, "reason": "Official TT" },
+                { "platform": "OTHER", "custom_platform": "Patreon", "username": "examplestar", "url": "https://www.patreon.com/examplestar", "confidence": 0.80, "is_high_confidence": true }
+              ]
+            }
+        """.trimIndent()
+        val parsed = JsonExtractionParser.parseGlobalSecondStage(raw, "Example Star", null, "gemini-3.5-flash-lite")
+        assertEquals(3, parsed.candidates.size)
+        val collection = com.shroud.crossprofile.core.model.SearchResultCollection(
+            query = q,
+            searchUrl = "https://www.google.com/search?q=test",
+            destinationPlatform = null,
+            searchEngine = com.shroud.crossprofile.core.model.SearchEngine.GOOGLE,
+            results = listOf(
+                SearchResultItem(1, "X", "https://x.com/examplestar", "", isSocialMatch = true)
+            ),
+            renderedPageText = "",
+            diagnostics = com.shroud.crossprofile.core.model.ExtractionDiagnostics(
+                searchUrl = "https://www.google.com/search?q=test",
+                query = q,
+                searchEngine = com.shroud.crossprofile.core.model.SearchEngine.GOOGLE
+            )
+        )
+        val merged = JsonExtractionParser.mergeWithGlobalSupplementalCandidates(parsed, collection)
+        assertTrue(merged.any { it.destinationPlatform == SocialPlatform.YOUTUBE && it.isTopMatch })
+        assertTrue(merged.any { it.destinationPlatform == SocialPlatform.TIKTOK && it.isTopMatch })
+        assertTrue(merged.any { it.destinationPlatform == SocialPlatform.X })
+        assertTrue(merged.any { it.destinationPlatform == SocialPlatform.OTHER && it.customPlatformName == "Patreon" })
+    }
 }

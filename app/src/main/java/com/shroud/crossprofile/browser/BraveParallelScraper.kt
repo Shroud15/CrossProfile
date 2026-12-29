@@ -51,7 +51,7 @@ object BraveParallelScraper {
         val key: String,
         val query: String,
         val searchUrl: String,
-        val destinationPlatform: SocialPlatform
+        val destinationPlatform: SocialPlatform?
     )
 
     sealed class TaskOutcome {

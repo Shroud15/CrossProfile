@@ -4,6 +4,22 @@ All notable changes to **CrossProfile** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] — 2026-12-29
+
+### Added
+- **Worldwide Multi-Platform Profile Discovery:** Expanded beyond Facebook & Instagram to support **YouTube, TikTok, X (Twitter), Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia, Official Websites**, and any **Other** platform worldwide (with per-platform signature colors in the floating results bubble).
+- **OSINT-First Primary Engine — Wikidata Knowledge Graph (CC0 1.0):** Automatically resolves verified official social handles (`P2003`, `P2013`, `P11245`, `P2397`, `P7085`, `P2002`, `P11892`, `P2984`, `P6634`, `P4265`, `P5797`, `P3789`, `P12361`, `P2037`, `P3836`, `P1902`, `P345`, `P856`, plus English Wikipedia sitelinks) with zero CAPTCHAs and zero search-engine hits.
+- **OSINT-First Primary Engine — Native Kotlin Username Pivot & Link-in-Bio Crawler:** Uses curated MIT Maigret/Sherlock endpoint patterns (Bluesky, GitHub, Reddit, YouTube, TikTok, Telegram, Twitch, Pinterest, plus automatic Linktree expansion) and crawls official websites for IndieWeb `rel="me"`, JSON-LD `sameAs`, and social anchors.
+- **Strict Fallback Web Search + Global Stage-2 System Prompts:** Google Search / Brave Search WebView scraping and AI Call 2 now run **only** when Wikidata and native pivots return insufficient matches. Fallback search queries target all social platforms, and both **Gemini** (`systemInstruction`) and **DeepSeek** (`role: "system"`) use a unified global system prompt extracting up to 20 verified profiles across all platforms worldwide.
+- **Tracking-Parameter Cleanup (`UrlSanitizer`):** Automatically strips `fbclid`, `igsh`, `igshid`, `mibextid`, `si`, `utm_*`, and related tracking params while preserving essential IDs (e.g. `facebook.com/profile.php?id=`).
+- **Settings Bottom-Left Credits & About Screen Attribution:** Added clean open-source credits for Wikidata, Maigret/Sherlock patterns, ClearURLs rules, OpenCV Zoo YuNet, PaddleOCR, ONNX Runtime, OkHttp, and Jsoup.
+- **Expanded JVM Unit Test Suite:** Added tests covering Wikidata parsing, Link-in-Bio `rel="me"`/`sameAs` extraction, URL sanitization, global platform validation, multi-platform search queries, global Stage-2 AI JSON parsing, and strict fallback gating.
+
+### Changed
+- Single-profile FB ⇄ IG mode (Multi-Detection off) still auto-opens the opposite app directly, and parks the floating results bubble minimized on the screen edge whenever additional platforms (YouTube, TikTok, X, etc.) are also found.
+- `AndroidManifest.xml` `<queries>` expanded for native app deep-linking across YouTube, TikTok, X, Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, and Wikipedia.
+- `HistoryScreen`, `HomeScreen`, and `ProcessingScreen` now reopen links across all global and custom `OTHER:*` platforms safely.
+
 ## [1.0.0] — 2026-12-29
 
 ### Added

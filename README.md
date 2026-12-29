@@ -2,10 +2,10 @@
   <img src="docs/banner.png" alt="CrossProfile — Jump between Facebook and Instagram in one tap, or identify people and celebrities from any screen on Android" width="100%" />
 </p>
 
-<h1 align="center">CrossProfile — Facebook ⇄ Instagram &amp; Any-Screen Celebrity Finder</h1>
+<h1 align="center">CrossProfile — Facebook ⇄ Instagram &amp; Worldwide Profile Finder</h1>
 
 <p align="center">
-  <strong>Automatically jump between Facebook and Instagram profiles in one tap — or spot up to 6 people and celebrities on <em>any</em> app, video, or photo and see their matching FB &amp; IG usernames ranked in a floating bubble.</strong>
+  <strong>Jump between Facebook and Instagram in one tap — or spot up to 6 people and celebrities on <em>any</em> app, video, or photo and pop up their matching Instagram, Facebook, YouTube, TikTok, X, Threads, LinkedIn &amp; worldwide profiles in a floating bubble.</strong>
 </p>
 
 <p align="center">
@@ -57,14 +57,14 @@ Viewing someone on **Facebook** and want their **Instagram** — or vice versa? 
 
 Works across `Facebook`, `FB Lite`, `Instagram`, `IG Lite`, and custom package names.
 
-### 2. Identify People & Celebrities on *Any* Screen (No FB or IG Required)
+### 2. Identify People & Celebrities on *Any* Screen (All Major Platforms Worldwide)
 Watching a video, reading an article, browsing YouTube, X, Reddit, Chrome, or looking at any photo on your phone? You **do not** need Facebook or Instagram open. Just tap the **floating bubble** or **Quick Settings tile** at the top on *any* screen:
 - CrossProfile recognizes **who the people or celebrities are** on that screen (even when their names aren't written in text, up to 6 distinct people at once).
-- It searches directly for their real **Instagram and Facebook usernames/handles** without opening either app first.
+- It looks up their official usernames across **Instagram, Facebook, YouTube, TikTok, X (Twitter), Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia, official websites, and other platforms worldwide**.
 - At the end, it displays every match right over your screen in a **floating results bubble**, **ranked from highest-confidence best match down to lower-confidence alternative profiles** so you can tap any account directly.
 
 ### 3. Multi-Detection Mode (Up to 6 People at Once)
-Turn on **Multi-Detection** in Settings whenever a screen, post, comment section, video, or photo features more than one person. CrossProfile extracts up to **6 distinct people and celebrities** at once — even inside Facebook or Instagram — searches for both their **Facebook and Instagram usernames**, and lists every match in the **floating results bubble** ordered from highest confidence down to lower-confidence alternatives.
+Turn on **Multi-Detection** in Settings whenever a screen, post, comment section, video, or photo features more than one person. CrossProfile extracts up to **6 distinct people and celebrities** at once — even inside Facebook or Instagram — discovers their handles across platforms worldwide, and lists every match in the **floating results bubble** ordered from highest confidence down to lower-confidence alternatives.
 
 ### 4. Pick a Saved Screenshot Anytime
 You can also choose any photo or screenshot straight from the Home screen to run the exact same lookup — and review past searches later in **History** with full-screen details and a pinch/double-tap zoomable screenshot viewer.
@@ -80,12 +80,12 @@ You can also choose any photo or screenshot straight from the Home screen to run
 
 ---
 
-## Download & Verify (`v1.0.0`)
+## Download & Verify (`v1.1.0`)
 
 | Option | Link | Notes |
 | --- | --- | --- |
-| **Production Release APK** | [GitHub Releases (`latest`)](https://github.com/Shroud15/CrossProfile/releases/latest) | Signed with dedicated 4,096-bit RSA key (`CrossProfile-v1.0.0-release.apk`) |
-| **Debug APK** | [GitHub Releases (`latest`)](https://github.com/Shroud15/CrossProfile/releases/latest) | Debuggable build attached alongside release (`CrossProfile-v1.0.0-debug.apk`) |
+| **Production Release APK** | [GitHub Releases (`latest`)](https://github.com/Shroud15/CrossProfile/releases/latest) | Signed with dedicated 4,096-bit RSA key (`CrossProfile-v1.1.0-release.apk`) |
+| **Debug APK** | [GitHub Releases (`latest`)](https://github.com/Shroud15/CrossProfile/releases/latest) | Debuggable build attached alongside release (`CrossProfile-v1.1.0-debug.apk`) |
 | **Obtainium Auto-Updates** | [Add to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Shroud15/CrossProfile) | Tracks GitHub Releases automatically |
 | **Landing Page** | [shroud15.github.io/CrossProfile](https://shroud15.github.io/CrossProfile/) | Features, FAQ, privacy summary & downloads |
 
@@ -105,12 +105,12 @@ Every tagged release publishes `SHA256SUMS.txt` and strips Google Play's encrypt
 
 ```bash
 sha256sum -c SHA256SUMS.txt
-apksigner verify --print-certs CrossProfile-v1.0.0-release.apk
+apksigner verify --print-certs CrossProfile-v1.1.0-release.apk
 ```
 
 ---
 
-## How It Works Under the Hood
+## How It Works Under the Hood (OSINT-First + Fallback Search)
 
 ```mermaid
 flowchart LR
@@ -120,21 +120,28 @@ flowchart LR
     D -- Skip --> X["Stop & Save Tokens"]
     D -- Pass --> E["AI Call 1<br/>Identify Name(s) / Celebrities"]
     C -- No --> E
-    E --> F["Embedded WebView<br/>Google Search or Brave Search"]
-    F --> G["Multi-Level Scraper<br/>(DOM / HTML / Text / Screenshot)"]
-    G --> H["AI Call 2<br/>(Same Provider & Model)"]
-    H --> I["Validate URL & Handle"]
-    I --> J["Open Native App /<br/>Floating Results Bubble"]
+    E --> O1["Tool 1: Wikidata Graph<br/>(CC0 Official Social IDs)"]
+    E --> O2["Tool 2: Username Pivot &<br/>Link-in-Bio / rel='me' Crawler"]
+    O1 --> G{"Enough Verified<br/>Handles?"}
+    O2 --> G
+    G -- Yes --> I["Validate URL & Clean Trackers"]
+    G -- No (Fallback Only) --> F["Google / Brave WebView<br/>Global Multi-Platform Search"]
+    F --> H["AI Call 2 (Global System Prompt)<br/>Same Provider & Model"]
+    H --> I
+    I --> J["Auto-Open Native App /<br/>Worldwide Results Bubble"]
     J --> K["Local Room History<br/>& Screenshot Viewer"]
 ```
 
-Both AI calls in a single run always use the **exact same provider and model** resolved at the start of the workflow.
+Google Search / Brave Search scraping and AI Call 2 are **strictly reserved as a fallback** when Wikidata and native username/link-in-bio pivots do not yield sufficient verified handles. Both AI calls in a single run always use the **exact same provider and model**.
 
 ---
 
 ## Technical Details & Features
 
-- **Embedded Google Search & Brave Search WebView:** Scrapes the real websites directly (zero paid search APIs) in either **Foreground** or **Background** mode. Handles modern Google Search encrypted `/goto?url=` cards and AI Overview citation pills, treats Google's SearchGuard bootstrap stub as loading rather than a CAPTCHA, and cascades through DOM, HTML (`Jsoup`), visible text, and viewport screenshot fallbacks. If a search engine asks for human verification or consent, CrossProfile surfaces the interactive WebView for you to complete directly — it never bypasses CAPTCHAs.
+- **Primary Engine 1 — Wikidata Knowledge Graph (CC0 1.0):** Queries Wikidata's public API first (~200 ms, zero API key, zero CAPTCHAs) across `P2003` (Instagram), `P2013` (Facebook), `P11245`/`P2397` (YouTube), `P7085` (TikTok), `P2002` (X), `P11892` (Threads), `P2984` (Snapchat), `P6634` (LinkedIn), `P4265` (Reddit), `P5797` (Twitch), `P3789` (Telegram), `P12361` (Bluesky), `P2037` (GitHub), `P3836` (Pinterest), `P1902` (Spotify), `P345` (IMDb), `P856` (official website), and English Wikipedia sitelinks.
+- **Primary Engine 2 — Native Kotlin Username Pivot & Link-in-Bio Crawler:** Uses curated MIT Maigret/Sherlock endpoint patterns (Bluesky, GitHub, Reddit, YouTube, TikTok, Telegram, Twitch, Pinterest, plus automatic Linktree expansion) and crawls official websites for IndieWeb `rel="me"`, JSON-LD `sameAs`, and outbound social anchors.
+- **Fallback Engine — Embedded Google Search & Brave Search WebView + Global System Prompt:** Runs **only** when Wikidata and pivots fall short. Searches across all social platforms worldwide, parses DOM/HTML/JS hydration payloads + modern Google `/goto?url=` cards, and feeds scraped results into a unified global Stage-2 system prompt (`systemInstruction` on Gemini, `role: "system"` on DeepSeek) extracting up to 20 verified accounts across every platform (including custom `OTHER` sites). Never bypasses CAPTCHAs.
+- **Tracking-Parameter Cleanup (`UrlSanitizer`):** Strips `fbclid`, `igsh`, `igshid`, `mibextid`, `si`, `utm_*`, and related tracking params while preserving essential IDs (`profile.php?id=`).
 - **Independent BYOK AI Vision Providers:**
   - **Google Gemini** (`gemini-3.5-flash-lite` default) with live model discovery (`GET /v1beta/models`), `x-goog-api-key` header auth, thought-part filtering, and same-provider failover.
   - **DeepSeek** (`deepseek-flash`) with inline base64 `image_url` vision support. Text-only models (e.g. `deepseek-v4-pro`) are explicitly rejected rather than simulated.
@@ -156,7 +163,7 @@ Both AI calls in a single run always use the **exact same provider and model** r
 | Networking & Parsing | OkHttp `4.12.0`, Kotlinx Serialization `1.7.3`, Kotlinx Coroutines `1.9.0`, Jsoup `1.18.3` |
 | On-Device ML | ONNX Runtime Android `1.21.0` |
 | Security | Android Keystore (`AES-256-GCM`), `allowBackup="false"`, `usesCleartextTraffic="false"` |
-| Testing & CI | JUnit `4.13.2` (27 tests), Coroutines Test `1.9.0`, GitHub Actions CI + GitHub Pages |
+| Testing & CI | JUnit `4.13.2` (33 tests), Coroutines Test `1.9.0`, GitHub Actions CI + GitHub Pages |
 
 ---
 
@@ -183,7 +190,7 @@ Prerequisites: **JDK 17** and **Android SDK 36** (`platform-tools`, `platforms;a
 git clone https://github.com/Shroud15/CrossProfile.git
 cd CrossProfile
 
-# Run all 27 JVM unit tests
+# Run all 33 JVM unit tests
 ./gradlew :app:testDebugUnitTest
 
 # Build debug & release APKs (release falls back to debug signing when no keystore is configured)
@@ -191,6 +198,13 @@ cd CrossProfile
 ```
 
 ---
+
+## Open-Source Credits & Data Sources
+
+- **Wikidata Knowledge Graph** — CC0 1.0 Public Domain
+- **Maigret** (`soxoj/maigret`) & **Sherlock** (`sherlock-project/sherlock`) username lookup rule patterns — MIT License
+- **ClearURLs** tracking parameter cleanup pattern — LGPL-3.0 reference concept
+- **OpenCV Zoo YuNet** (MIT), **PaddleOCR PP-OCRv3** (Apache 2.0), **ONNX Runtime** (MIT), **OkHttp** (Apache 2.0), **Jsoup** (MIT)
 
 ## Documentation & License
 

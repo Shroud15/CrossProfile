@@ -21,7 +21,7 @@ object BraveSearchSessionBridge {
         val id: Long,
         val query: String,
         val searchUrl: String,
-        val destinationPlatform: SocialPlatform,
+        val destinationPlatform: SocialPlatform?,
         val visibleToUser: Boolean,
         val deferred: CompletableDeferred<SearchResultCollection>,
         val progressLabel: String? = null,
@@ -47,7 +47,7 @@ object BraveSearchSessionBridge {
     fun createRequest(
         query: String,
         searchUrl: String,
-        destinationPlatform: SocialPlatform,
+        destinationPlatform: SocialPlatform?,
         visibleToUser: Boolean,
         progressLabel: String? = null,
         searchEngine: SearchEngine = BravePageClassifier.detectSearchEngine(searchUrl)

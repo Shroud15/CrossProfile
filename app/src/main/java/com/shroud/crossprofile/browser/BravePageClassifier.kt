@@ -208,7 +208,11 @@ object BravePageClassifier {
 
         // Pattern 2: "Instagram · <singleTokenHandle>" or "Facebook · <singleTokenHandle>"
         // Reject multi-word display names like "Facebook · Iswarya Menon"
-        val headerRegex = if (destinationPlatform == SocialPlatform.INSTAGRAM) IG_HEADER_REGEX else FB_HEADER_REGEX
+        val headerRegex = when (destinationPlatform) {
+            SocialPlatform.INSTAGRAM -> IG_HEADER_REGEX
+            SocialPlatform.FACEBOOK -> FB_HEADER_REGEX
+            else -> return null
+        }
         for (source in listOf(normHeader, normTitle)) {
             val match = headerRegex.find(source) ?: continue
             val token = match.groupValues[1].trim()
@@ -239,13 +243,74 @@ object BravePageClassifier {
         }
 
         // Pattern 3: Breadcrumb "instagram.com › <handle>" / "facebook.com › <handle>"
-        val crumbRegex = if (destinationPlatform == SocialPlatform.INSTAGRAM) IG_BREADCRUMB_REGEX else FB_BREADCRUMB_REGEX
+        val crumbRegex = when (destinationPlatform) {
+            SocialPlatform.INSTAGRAM -> IG_BREADCRUMB_REGEX
+            SocialPlatform.FACEBOOK -> FB_BREADCRUMB_REGEX
+            else -> return null
+        }
         for (source in listOf(normHeader, normTitle, normSnippet)) {
             val match = crumbRegex.find(source) ?: continue
             val validated = validateCandidate(match.groupValues[1])
             if (validated != null) return validated
         }
 
+        return null
+    }
+
+    /**
+     * Global fallback card synthesizer: attempts to recover a canonical social profile URL across
+     * major worldwide platforms from modern Google `/goto?url=` cards and citation pills.
+     */
+    fun synthesizeAnySocialUrlFromCardText(
+        title: String,
+        sourceHeader: String,
+        snippet: String
+    ): String? {
+        val core = listOf(SocialPlatform.INSTAGRAM, SocialPlatform.FACEBOOK)
+        for (p in core) {
+            synthesizeSocialUrlFromCardText(title, sourceHeader, snippet, p)?.let { return it }
+        }
+        val combined = "$sourceHeader $title $snippet".replace('\u00A0', ' ')
+        val platformPatterns = listOf(
+            SocialPlatform.YOUTUBE to Regex("youtube\\.com\\s*[›>»/]\\s*(@[A-Za-z0-9._\\-]{2,35}|channel/UC[A-Za-z0-9_\\-]{18,30})", RegexOption.IGNORE_CASE),
+            SocialPlatform.TIKTOK to Regex("tiktok\\.com\\s*[›>»/]\\s*@?([A-Za-z0-9._]{2,24})", RegexOption.IGNORE_CASE),
+            SocialPlatform.X to Regex("(?:x|twitter)\\.com\\s*[›>»/]\\s*@?([A-Za-z0-9_]{1,15})", RegexOption.IGNORE_CASE),
+            SocialPlatform.THREADS to Regex("threads\\.(?:net|com)\\s*[›>»/]\\s*@?([A-Za-z0-9._]{2,30})", RegexOption.IGNORE_CASE),
+            SocialPlatform.LINKEDIN to Regex("linkedin\\.com\\s*[›>»/]\\s*((?:in|company)/[A-Za-z0-9._\\-%]{2,80})", RegexOption.IGNORE_CASE),
+            SocialPlatform.TWITCH to Regex("twitch\\.tv\\s*[›>»/]\\s*([A-Za-z0-9_]{3,25})", RegexOption.IGNORE_CASE),
+            SocialPlatform.REDDIT to Regex("reddit\\.com\\s*[›>»/]\\s*(?:u|user)\\s*[›>»/]\\s*([A-Za-z0-9_\\-]{3,24})", RegexOption.IGNORE_CASE),
+            SocialPlatform.GITHUB to Regex("github\\.com\\s*[›>»/]\\s*([A-Za-z0-9\\-]{2,39})", RegexOption.IGNORE_CASE),
+            SocialPlatform.SNAPCHAT to Regex("snapchat\\.com\\s*[›>»/]\\s*(?:add\\s*[›>»/]\\s*)?@?([A-Za-z0-9._\\-]{3,20})", RegexOption.IGNORE_CASE),
+            SocialPlatform.PINTEREST to Regex("pinterest\\.com\\s*[›>»/]\\s*([A-Za-z0-9_]{3,32})", RegexOption.IGNORE_CASE),
+            SocialPlatform.TELEGRAM to Regex("t\\.me\\s*[›>»/]\\s*([A-Za-z0-9_]{4,32})", RegexOption.IGNORE_CASE),
+            SocialPlatform.BLUESKY to Regex("bsky\\.app\\s*[›>»/]\\s*profile\\s*[›>»/]\\s*([A-Za-z0-9._\\-]{3,80})", RegexOption.IGNORE_CASE)
+        )
+        for ((platform, regex) in platformPatterns) {
+            val match = regex.find(combined) ?: continue
+            val raw = match.groupValues[1]
+            UsernameValidator.validateAndBuild(raw, platform)?.canonicalUrl?.let { return it }
+        }
+        // Header pattern: "TikTok · @handle", "YouTube · @handle", "X · @handle", "Threads · @handle"
+        val headerSocialMap = listOf(
+            "tiktok" to SocialPlatform.TIKTOK,
+            "youtube" to SocialPlatform.YOUTUBE,
+            "threads" to SocialPlatform.THREADS,
+            "twitch" to SocialPlatform.TWITCH,
+            "snapchat" to SocialPlatform.SNAPCHAT,
+            "pinterest" to SocialPlatform.PINTEREST,
+            "telegram" to SocialPlatform.TELEGRAM,
+            "github" to SocialPlatform.GITHUB
+        )
+        val lowerCombined = combined.lowercase()
+        for ((kw, platform) in headerSocialMap) {
+            if (!lowerCombined.contains(kw)) continue
+            val atMatch = PAREN_OR_AT_HANDLE_REGEX.find(title)
+                ?: PAREN_OR_AT_HANDLE_REGEX.find(sourceHeader)
+                ?: PAREN_OR_AT_HANDLE_REGEX.find(snippet)
+            if (atMatch != null) {
+                UsernameValidator.validateAndBuild(atMatch.groupValues[1], platform)?.canonicalUrl?.let { return it }
+            }
+        }
         return null
     }
 

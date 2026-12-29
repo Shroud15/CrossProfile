@@ -3,45 +3,302 @@ package com.shroud.crossprofile.core.model
 import kotlinx.serialization.Serializable
 
 /**
- * Supported social media platforms for bidirectional identification.
+ * Supported social media & public profile platforms for worldwide discovery.
+ *
+ * `FACEBOOK` and `INSTAGRAM` remain the core bidirectional swap platforms (detected automatically
+ * via [fromPackageName]). All other platforms are discovered automatically via Wikidata,
+ * native username pivots / link-in-bio crawlers, and (strictly as a fallback) global web search.
  */
 @Serializable
 enum class SocialPlatform(
     val displayName: String,
     val shortName: String,
     val packageNames: List<String>,
-    val hostnames: Set<String>
+    val hostnames: Set<String>,
+    val accentHexDark: String = "#9D8CFF",
+    val accentHexLight: String = "#5235CC",
+    val topBgHexDark: String = "#332963",
+    val topBgHexLight: String = "#E8E2FF",
+    val sortOrder: Int = 99
 ) {
     FACEBOOK(
         displayName = "Facebook",
         shortName = "FB",
         packageNames = listOf("com.facebook.katana", "com.facebook.lite"),
-        hostnames = setOf("www.facebook.com", "facebook.com", "m.facebook.com", "mbasic.facebook.com")
+        hostnames = setOf("www.facebook.com", "facebook.com", "m.facebook.com", "mbasic.facebook.com", "fb.com"),
+        accentHexDark = "#7C5CFA",
+        accentHexLight = "#5235CC",
+        topBgHexDark = "#3B2D6E",
+        topBgHexLight = "#E5DEFF",
+        sortOrder = 2
     ),
     INSTAGRAM(
         displayName = "Instagram",
         shortName = "IG",
         packageNames = listOf("com.instagram.android", "com.instagram.lite"),
-        hostnames = setOf("www.instagram.com", "instagram.com", "m.instagram.com")
+        hostnames = setOf("www.instagram.com", "instagram.com", "m.instagram.com"),
+        accentHexDark = "#EC407A",
+        accentHexLight = "#C2185B",
+        topBgHexDark = "#5B1A35",
+        topBgHexLight = "#FFD8E7",
+        sortOrder = 1
+    ),
+    YOUTUBE(
+        displayName = "YouTube",
+        shortName = "YT",
+        packageNames = listOf("com.google.android.youtube"),
+        hostnames = setOf("www.youtube.com", "youtube.com", "m.youtube.com"),
+        accentHexDark = "#FF5252",
+        accentHexLight = "#C62828",
+        topBgHexDark = "#591A1A",
+        topBgHexLight = "#FFE0E0",
+        sortOrder = 3
+    ),
+    TIKTOK(
+        displayName = "TikTok",
+        shortName = "TT",
+        packageNames = listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill"),
+        hostnames = setOf("www.tiktok.com", "tiktok.com", "m.tiktok.com"),
+        accentHexDark = "#26C6DA",
+        accentHexLight = "#00838F",
+        topBgHexDark = "#124249",
+        topBgHexLight = "#D7F6FA",
+        sortOrder = 4
+    ),
+    X(
+        displayName = "X",
+        shortName = "X",
+        packageNames = listOf("com.twitter.android"),
+        hostnames = setOf("x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"),
+        accentHexDark = "#B0BEC5",
+        accentHexLight = "#263238",
+        topBgHexDark = "#2E353B",
+        topBgHexLight = "#E6EAEE",
+        sortOrder = 5
+    ),
+    THREADS(
+        displayName = "Threads",
+        shortName = "TH",
+        packageNames = listOf("com.instagram.barcelona"),
+        hostnames = setOf("www.threads.net", "threads.net", "www.threads.com", "threads.com"),
+        accentHexDark = "#D1C4E9",
+        accentHexLight = "#311B92",
+        topBgHexDark = "#332B45",
+        topBgHexLight = "#EDE7F6",
+        sortOrder = 6
+    ),
+    SNAPCHAT(
+        displayName = "Snapchat",
+        shortName = "SC",
+        packageNames = listOf("com.snapchat.android"),
+        hostnames = setOf("www.snapchat.com", "snapchat.com"),
+        accentHexDark = "#FFCA28",
+        accentHexLight = "#B28704",
+        topBgHexDark = "#4B3F12",
+        topBgHexLight = "#FFF6CC",
+        sortOrder = 7
+    ),
+    LINKEDIN(
+        displayName = "LinkedIn",
+        shortName = "IN",
+        packageNames = listOf("com.linkedin.android"),
+        hostnames = setOf("www.linkedin.com", "linkedin.com", "m.linkedin.com"),
+        accentHexDark = "#42A5F5",
+        accentHexLight = "#0A66C2",
+        topBgHexDark = "#123456",
+        topBgHexLight = "#DCEEFF",
+        sortOrder = 8
+    ),
+    TWITCH(
+        displayName = "Twitch",
+        shortName = "TW",
+        packageNames = listOf("tv.twitch.android.app"),
+        hostnames = setOf("www.twitch.tv", "twitch.tv", "m.twitch.tv"),
+        accentHexDark = "#AB47BC",
+        accentHexLight = "#6A1B9A",
+        topBgHexDark = "#3E1B4B",
+        topBgHexLight = "#F3DCF9",
+        sortOrder = 9
+    ),
+    REDDIT(
+        displayName = "Reddit",
+        shortName = "RD",
+        packageNames = listOf("com.reddit.frontpage"),
+        hostnames = setOf("www.reddit.com", "reddit.com", "old.reddit.com", "m.reddit.com"),
+        accentHexDark = "#FF7043",
+        accentHexLight = "#D84315",
+        topBgHexDark = "#4E2216",
+        topBgHexLight = "#FFE3D9",
+        sortOrder = 10
+    ),
+    TELEGRAM(
+        displayName = "Telegram",
+        shortName = "TG",
+        packageNames = listOf("org.telegram.messenger", "org.telegram.plus"),
+        hostnames = setOf("t.me", "www.t.me", "telegram.me"),
+        accentHexDark = "#29B6F6",
+        accentHexLight = "#0277BD",
+        topBgHexDark = "#113A4D",
+        topBgHexLight = "#D6F1FE",
+        sortOrder = 11
+    ),
+    BLUESKY(
+        displayName = "Bluesky",
+        shortName = "BS",
+        packageNames = listOf("xyz.blueskyweb.app"),
+        hostnames = setOf("bsky.app", "www.bsky.app"),
+        accentHexDark = "#4FC3F7",
+        accentHexLight = "#0288D1",
+        topBgHexDark = "#133B50",
+        topBgHexLight = "#DCF3FF",
+        sortOrder = 12
+    ),
+    GITHUB(
+        displayName = "GitHub",
+        shortName = "GH",
+        packageNames = listOf("com.github.android"),
+        hostnames = setOf("github.com", "www.github.com"),
+        accentHexDark = "#90CAF9",
+        accentHexLight = "#24292F",
+        topBgHexDark = "#242E3D",
+        topBgHexLight = "#E6EBF0",
+        sortOrder = 13
+    ),
+    PINTEREST(
+        displayName = "Pinterest",
+        shortName = "PN",
+        packageNames = listOf("com.pinterest"),
+        hostnames = setOf("www.pinterest.com", "pinterest.com", "pin.it"),
+        accentHexDark = "#EF5350",
+        accentHexLight = "#BD081C",
+        topBgHexDark = "#4F191C",
+        topBgHexLight = "#FFDDE0",
+        sortOrder = 14
+    ),
+    SPOTIFY(
+        displayName = "Spotify",
+        shortName = "SP",
+        packageNames = listOf("com.spotify.music"),
+        hostnames = setOf("open.spotify.com"),
+        accentHexDark = "#66BB6A",
+        accentHexLight = "#1B5E20",
+        topBgHexDark = "#173D1E",
+        topBgHexLight = "#DCF6DE",
+        sortOrder = 15
+    ),
+    IMDB(
+        displayName = "IMDb",
+        shortName = "IM",
+        packageNames = listOf("com.imdb.mobile"),
+        hostnames = setOf("www.imdb.com", "imdb.com", "m.imdb.com"),
+        accentHexDark = "#FBC02D",
+        accentHexLight = "#8D6E00",
+        topBgHexDark = "#473912",
+        topBgHexLight = "#FFF3C4",
+        sortOrder = 16
+    ),
+    WIKIPEDIA(
+        displayName = "Wikipedia",
+        shortName = "WK",
+        packageNames = listOf("org.wikipedia"),
+        hostnames = setOf("en.wikipedia.org", "wikipedia.org", "www.wikipedia.org"),
+        accentHexDark = "#CFD8DC",
+        accentHexLight = "#37474F",
+        topBgHexDark = "#2C3539",
+        topBgHexLight = "#E8EEF0",
+        sortOrder = 17
+    ),
+    WEBSITE(
+        displayName = "Official Website",
+        shortName = "WEB",
+        packageNames = emptyList(),
+        hostnames = emptySet(),
+        accentHexDark = "#7FD5D4",
+        accentHexLight = "#00695C",
+        topBgHexDark = "#0E3C3C",
+        topBgHexLight = "#D6F3F2",
+        sortOrder = 18
+    ),
+    OTHER(
+        displayName = "Other Profile",
+        shortName = "LINK",
+        packageNames = emptyList(),
+        hostnames = emptySet(),
+        accentHexDark = "#C9BEFF",
+        accentHexLight = "#4A3A9A",
+        topBgHexDark = "#2E2748",
+        topBgHexLight = "#ECE8FF",
+        sortOrder = 19
     );
+
+    val isCoreSwapPlatform: Boolean
+        get() = this == FACEBOOK || this == INSTAGRAM
 
     fun opposite(): SocialPlatform = when (this) {
         FACEBOOK -> INSTAGRAM
         INSTAGRAM -> FACEBOOK
+        else -> INSTAGRAM
     }
 
     companion object {
+        /**
+         * Strictly detects ONLY the core bidirectional swap apps (Facebook / FB Lite / Instagram / IG Lite).
+         * Every other app (YouTube, TikTok, X, Chrome, gallery, etc.) intentionally returns `null`
+         * so it triggers the universal any-screen multi-platform discovery workflow.
+         */
         fun fromPackageName(pkg: String?): SocialPlatform? {
             if (pkg.isNullOrBlank()) return null
-            return entries.firstOrNull { pkg in it.packageNames }
+            return when {
+                pkg in FACEBOOK.packageNames -> FACEBOOK
+                pkg in INSTAGRAM.packageNames -> INSTAGRAM
+                else -> null
+            }
         }
 
         fun fromString(value: String?): SocialPlatform? {
             if (value.isNullOrBlank()) return null
-            return when (value.trim().uppercase()) {
+            val raw = value.trim()
+            if (raw.startsWith("OTHER:", ignoreCase = true)) return OTHER
+            return when (raw.uppercase()) {
                 "FACEBOOK", "FB" -> FACEBOOK
-                "INSTAGRAM", "IG" -> INSTAGRAM
+                "INSTAGRAM", "IG", "INSTA" -> INSTAGRAM
+                "YOUTUBE", "YT" -> YOUTUBE
+                "TIKTOK", "TT" -> TIKTOK
+                "X", "TWITTER", "X/TWITTER", "TWITTER/X" -> X
+                "THREADS", "TH" -> THREADS
+                "SNAPCHAT", "SC", "SNAP" -> SNAPCHAT
+                "LINKEDIN", "IN" -> LINKEDIN
+                "TWITCH", "TW" -> TWITCH
+                "REDDIT", "RD" -> REDDIT
+                "TELEGRAM", "TG" -> TELEGRAM
+                "BLUESKY", "BS", "BSKY" -> BLUESKY
+                "GITHUB", "GH" -> GITHUB
+                "PINTEREST", "PN", "PIN" -> PINTEREST
+                "SPOTIFY", "SP" -> SPOTIFY
+                "IMDB", "IM" -> IMDB
+                "WIKIPEDIA", "WIKI", "WK" -> WIKIPEDIA
+                "WEBSITE", "WEB", "OFFICIAL_WEBSITE", "OFFICIAL WEBSITE", "SITE" -> WEBSITE
+                "OTHER", "LINK", "LINKTREE" -> OTHER
                 else -> null
+            }
+        }
+
+        /**
+         * Parses a Room storage key (e.g. `"INSTAGRAM"` or `"OTHER:SoundCloud"`) into its
+         * typed [SocialPlatform] and optional custom platform label.
+         */
+        fun parseStorageKey(raw: String?): Pair<SocialPlatform, String?> {
+            if (raw.isNullOrBlank()) return OTHER to null
+            val trimmed = raw.trim()
+            if (trimmed.startsWith("OTHER:", ignoreCase = true)) {
+                val custom = trimmed.substringAfter(':').trim().takeIf { it.isNotBlank() }
+                return OTHER to custom
+            }
+            val parsed = fromString(trimmed)
+            return if (parsed != null) {
+                parsed to null
+            } else {
+                OTHER to trimmed
             }
         }
     }
@@ -49,6 +306,8 @@ enum class SocialPlatform(
 
 /**
  * Supported embedded web search engines (real website scraping inside WebView — NO search APIs).
+ * Used strictly as a fallback when Wikidata and native username/link-in-bio pivots yield
+ * insufficient results.
  */
 @Serializable
 enum class SearchEngine(
@@ -69,7 +328,7 @@ enum class SearchEngine(
 }
 
 /**
- * Supported independent AI providers. Both stages of a single run MUST use the same provider.
+ * Supported independent AI providers. Both AI stages of a single run MUST use the same provider.
  */
 @Serializable
 enum class AIProviderType(
@@ -112,17 +371,17 @@ enum class TriggerSource(val label: String) {
  */
 enum class PipelineStage(val stepIndex: Int, val label: String, val detail: String) {
     IDLE(0, "Ready", "Waiting for profile trigger."),
-    CAPTURING_SCREEN(1, "Capturing screen", "Acquiring current profile screenshot via MediaProjection…"),
-    DETECTING_PLATFORM(2, "Detecting platform", "Identifying whether Facebook or Instagram is active…"),
-    EXTRACTING_NAME(3, "Extracting profile name", "Sending screenshot to the selected AI provider (Call 1 of 2)…"),
-    OPENING_BRAVE_SEARCH(4, "Opening search browser", "Launching embedded browser to search…"),
-    LOADING_RESULTS(5, "Loading search results", "Waiting for search page and dynamic scripts to finish…"),
-    SCRAPING_CONTENT(6, "Scraping rendered content", "Running multi-level HTML, DOM, and visual fallback extraction…"),
-    SENDING_TO_AI(7, "Sending scraped results to AI", "Passing collected search results to the same AI provider (Call 2 of 2)…"),
-    IDENTIFYING_USERNAME(8, "Identifying destination username", "Matching the official account and filtering fan/impersonation profiles…"),
+    CAPTURING_SCREEN(1, "Capturing screen", "Acquiring current screenshot via MediaProjection or Accessibility…"),
+    DETECTING_PLATFORM(2, "Detecting active app", "Checking whether Facebook, Instagram, or another app is active…"),
+    EXTRACTING_NAME(3, "Identifying people", "Sending screenshot to the selected AI provider (Call 1)…"),
+    OPENING_BRAVE_SEARCH(4, "Opening search browser", "Fallback: launching embedded browser to search all social handles…"),
+    LOADING_RESULTS(5, "Loading search results", "Fallback: waiting for search page and dynamic scripts to finish…"),
+    SCRAPING_CONTENT(6, "Scraping rendered content", "Fallback: running multi-level HTML, DOM, and visual extraction…"),
+    SENDING_TO_AI(7, "Sending scraped results to AI", "Fallback: sending scraped search results to the same AI provider (Call 2)…"),
+    IDENTIFYING_USERNAME(8, "Matching social profiles", "Ranking verified handles across all platforms…"),
     VALIDATING_DESTINATION(9, "Validating destination", "Checking username format, URL scheme, hostname, and path safety…"),
     OPENING_PROFILE(10, "Opening profile", "Launching the destination app (or browser fallback)…"),
-    COMPLETED(11, "Profile opened", "Corresponding profile identified and launched."),
+    COMPLETED(11, "Profiles ready", "Matching social profiles identified."),
     AWAITING_USER_CAPTCHA(5, "Verification required", "Search engine requested human verification. Complete it directly in the embedded browser to continue."),
     FAILED(12, "Identification failed", "See diagnostics below for details and recovery options."),
     CANCELLED(13, "Cancelled", "Workflow cancelled and temporary data cleared.");
@@ -135,9 +394,9 @@ enum class PipelineStage(val stepIndex: Int, val label: String, val detail: Stri
     fun detailFor(engine: SearchEngine): String {
         val host = engine.origin.removePrefix("https://")
         return when (this) {
-            OPENING_BRAVE_SEARCH -> "Launching embedded browser to $host…"
-            LOADING_RESULTS -> "Waiting for ${engine.displayName} page and dynamic scripts to finish…"
-            SENDING_TO_AI -> "Passing collected ${engine.displayName} results to the same AI provider (Call 2 of 2)…"
+            OPENING_BRAVE_SEARCH -> "Fallback: launching embedded browser to $host…"
+            LOADING_RESULTS -> "Fallback: waiting for ${engine.displayName} page and dynamic scripts to finish…"
+            SENDING_TO_AI -> "Fallback: passing collected ${engine.displayName} results to the same AI provider (Call 2)…"
             AWAITING_USER_CAPTCHA -> "${engine.displayName} requested human verification. Complete it directly in the embedded browser to continue."
             else -> detail.replace("Brave Search", engine.displayName).replace("search.brave.com", host)
         }
@@ -171,7 +430,7 @@ data class ProfileExtractionResult(
 }
 
 /**
- * A single person or recognized celebrity returned during Multi-Detection Mode.
+ * A single person or recognized celebrity returned during identification.
  */
 data class DetectedPerson(
     val personName: String,
@@ -181,7 +440,7 @@ data class DetectedPerson(
 )
 
 /**
- * Result of Stage 1 in Multi-Detection Mode (all visible text names + recognized celebrities).
+ * Result of Stage 1 in Multi-Detection / Any-Screen Mode.
  */
 data class MultiProfileExtractionResult(
     val sourcePlatform: SocialPlatform,
@@ -194,13 +453,38 @@ data class MultiProfileExtractionResult(
 }
 
 /**
- * A single candidate username/identifier found in Brave Search results for a person & platform.
+ * A single candidate username/identifier found for a person & platform.
  */
 data class ProfileCandidate(
     val username: String,
     val confidence: Double,
     val reason: String? = null,
     val isHighConfidence: Boolean = false
+)
+
+/**
+ * A global candidate profile extracted from fallback Google/Brave scraping across ANY platform.
+ */
+data class GlobalProfileCandidate(
+    val platform: SocialPlatform,
+    val customPlatformName: String? = null,
+    val username: String,
+    val url: String? = null,
+    val confidence: Double,
+    val reason: String? = null,
+    val isHighConfidence: Boolean = false
+)
+
+/**
+ * Result of the global second-stage AI call over scraped Google/Brave fallback search data.
+ */
+data class GlobalProfileIdentificationResult(
+    val personName: String,
+    val sourcePlatform: SocialPlatform?,
+    val candidates: List<GlobalProfileCandidate>,
+    val isUncertain: Boolean = false,
+    val rawResponse: String = "",
+    val modelUsed: String = ""
 )
 
 /**
@@ -213,11 +497,23 @@ data class MultiProfileMatch(
     val canonicalUrl: String,
     val confidence: Double,
     val reason: String? = null,
-    val isTopMatch: Boolean = false
-)
+    val isTopMatch: Boolean = false,
+    val customPlatformName: String? = null,
+    val sourceTag: String? = null
+) {
+    fun platformDisplayLabel(): String =
+        customPlatformName?.takeIf { it.isNotBlank() } ?: destinationPlatform.displayName
+
+    fun platformStorageKey(): String =
+        if (destinationPlatform == SocialPlatform.OTHER && !customPlatformName.isNullOrBlank()) {
+            "OTHER:$customPlatformName"
+        } else {
+            destinationPlatform.name
+        }
+}
 
 /**
- * Result of the second AI call: scraped Brave Search results -> destination username(s).
+ * Result of the single-platform second AI call (kept for backward compatibility & unit tests).
  */
 data class ProfileIdentificationResult(
     val personName: String,
@@ -237,7 +533,7 @@ data class ProfileIdentificationResult(
 }
 
 /**
- * Extraction fallback hierarchy level actually used during Brave Search scraping.
+ * Extraction fallback hierarchy level actually used during search scraping.
  */
 enum class ExtractionLevel(val level: Int, val label: String) {
     LEVEL_1_RAW_HTML(1, "Raw HTML (Jsoup)"),
@@ -249,7 +545,7 @@ enum class ExtractionLevel(val level: Int, val label: String) {
 }
 
 /**
- * A single structured search result scraped from Brave Search.
+ * A single structured search result scraped from Brave Search or Google Search.
  */
 @Serializable
 data class SearchResultItem(
@@ -262,7 +558,7 @@ data class SearchResultItem(
 )
 
 /**
- * Diagnostic snapshot explaining exactly how Brave Search results were obtained.
+ * Diagnostic snapshot explaining exactly how fallback search results were obtained.
  */
 data class ExtractionDiagnostics(
     val searchUrl: String,
@@ -284,13 +580,13 @@ data class ExtractionDiagnostics(
 )
 
 /**
- * Complete bundle returned by the embedded Brave Search engine and passed to AI Call 2.
- * Contains the FULL scraped webpage data (no scrolling down).
+ * Complete bundle returned by the embedded fallback search engine and passed to AI Call 2.
+ * [destinationPlatform] is `null` in universal all-platforms mode.
  */
 data class SearchResultCollection(
     val query: String,
     val searchUrl: String,
-    val destinationPlatform: SocialPlatform,
+    val destinationPlatform: SocialPlatform? = null,
     val results: List<SearchResultItem>,
     val renderedPageText: String,
     val structuredMetadata: String = "",
@@ -307,10 +603,9 @@ data class SearchResultCollection(
 
     /**
      * Formats the full scraped webpage data for the second AI call.
-     * Prioritizes target-platform matches & structured results first within a fast 24k-char
-     * budget so AI Call 2 responds in ~1.5–3s instead of stalling on bloated HTML/footer noise.
+     * Prioritizes social-profile matches first within a fast budget so AI Call 2 stays snappy.
      */
-    fun toPromptContext(maxChars: Int = 16_000): String {
+    fun toPromptContext(maxChars: Int = 20_000): String {
         val engineName = searchEngine.displayName
         val sb = StringBuilder()
         sb.appendLine("Search engine: $engineName (full-page scrape without scrolling, $searchUrl)")
@@ -322,18 +617,17 @@ data class SearchResultCollection(
         sb.appendLine()
 
         if (results.isNotEmpty()) {
-            // Put exact target-platform (instagram.com / facebook.com) matches right at the top
             val prioritized = results.sortedByDescending { it.isSocialMatch }
             sb.appendLine("=== SCRAPED SEARCH RESULTS (${prioritized.size}) ===")
             prioritized.forEachIndexed { idx, item ->
-                if (sb.length >= maxChars - 3_000) return@forEachIndexed
+                if (sb.length >= maxChars - 3_500) return@forEachIndexed
                 sb.appendLine("[${idx + 1}] ${item.title}")
                 sb.appendLine("    URL: ${item.url}")
                 if (item.snippet.isNotBlank()) {
                     sb.appendLine("    Snippet: ${item.snippet.take(360)}")
                 }
                 if (item.isSocialMatch) {
-                    sb.appendLine("    TARGET_PLATFORM_MATCH: YES")
+                    sb.appendLine("    SOCIAL_PROFILE_MATCH: YES")
                 }
             }
             sb.appendLine()
@@ -426,6 +720,7 @@ data class PipelineUiState(
     val pendingScreenshotBytes: ByteArray? = null,
     val multiMatches: List<MultiProfileMatch> = emptyList(),
     val multiProgressLabel: String? = null,
+    val resolutionSummary: String? = null,
     val startedAtMs: Long = 0L,
     val finishedAtMs: Long = 0L
 ) {
@@ -445,7 +740,7 @@ class AIProviderException(
 ) : Exception(message, cause)
 
 /**
- * Structured error thrown by the Brave Search embedded browser engine.
+ * Structured error thrown by the embedded search browser engine.
  */
 class BraveSearchException(
     override val message: String,

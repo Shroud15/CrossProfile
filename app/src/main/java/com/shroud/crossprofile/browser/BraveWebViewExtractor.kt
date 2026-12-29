@@ -173,6 +173,8 @@ object BraveWebViewExtractor {
         val targetHostKeyword = when (req.destinationPlatform) {
             SocialPlatform.INSTAGRAM -> "instagram.com"
             SocialPlatform.FACEBOOK -> "facebook.com"
+            null -> "*"
+            else -> req.destinationPlatform.hostnames.firstOrNull() ?: "*"
         }
 
         // Fast readiness check loop (250 ms steps — snappy, never scrapes bot page or loading redirect)
@@ -237,12 +239,20 @@ object BraveWebViewExtractor {
                 val upgradedItem = if (activeEngine == SearchEngine.GOOGLE &&
                     BravePageClassifier.isGoogleOrganicGotoUrl(item.url)
                 ) {
-                    val synth = BravePageClassifier.synthesizeSocialUrlFromCardText(
-                        title = item.title,
-                        sourceHeader = "",
-                        snippet = item.snippet,
-                        destinationPlatform = req.destinationPlatform
-                    )
+                    val synth = if (req.destinationPlatform != null) {
+                        BravePageClassifier.synthesizeSocialUrlFromCardText(
+                            title = item.title,
+                            sourceHeader = "",
+                            snippet = item.snippet,
+                            destinationPlatform = req.destinationPlatform
+                        )
+                    } else {
+                        BravePageClassifier.synthesizeAnySocialUrlFromCardText(
+                            title = item.title,
+                            sourceHeader = "",
+                            snippet = item.snippet
+                        )
+                    }
                     if (synth != null) {
                         item.copy(url = synth, isSocialMatch = true, section = "google_social_synthesized")
                     } else {
@@ -393,10 +403,11 @@ object BraveWebViewExtractor {
         return withContext(Dispatchers.Default) {
             runCatching {
                 val obj = json.parseToJsonElement(rawJson).jsonObject
-                val destPlatform = if (targetHostKeyword.contains("instagram")) {
-                    SocialPlatform.INSTAGRAM
-                } else {
-                    SocialPlatform.FACEBOOK
+                val destPlatform: SocialPlatform? = when {
+                    targetHostKeyword == "*" -> null
+                    targetHostKeyword.contains("instagram") -> SocialPlatform.INSTAGRAM
+                    targetHostKeyword.contains("facebook") -> SocialPlatform.FACEBOOK
+                    else -> null
                 }
                 val items = obj["results"]?.jsonArray?.mapIndexedNotNull { idx, elem ->
                     val ro = elem as? JsonObject ?: return@mapIndexedNotNull null

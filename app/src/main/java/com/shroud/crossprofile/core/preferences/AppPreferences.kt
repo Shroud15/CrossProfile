@@ -60,6 +60,7 @@ data class UserPreferences(
     fun customPackageFor(platform: com.shroud.crossprofile.core.model.SocialPlatform): String = when (platform) {
         com.shroud.crossprofile.core.model.SocialPlatform.FACEBOOK -> customFacebookPackage.trim()
         com.shroud.crossprofile.core.model.SocialPlatform.INSTAGRAM -> customInstagramPackage.trim()
+        else -> ""
     }
 }
 
@@ -164,6 +165,7 @@ class AppPreferences(private val context: Context) {
             when (platform) {
                 com.shroud.crossprofile.core.model.SocialPlatform.FACEBOOK -> it[KEY_CUSTOM_FACEBOOK_PKG] = cleaned
                 com.shroud.crossprofile.core.model.SocialPlatform.INSTAGRAM -> it[KEY_CUSTOM_INSTAGRAM_PKG] = cleaned
+                else -> Unit
             }
         }
     }

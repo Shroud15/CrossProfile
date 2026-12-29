@@ -2,7 +2,10 @@ package com.shroud.crossprofile.ai
 
 import com.shroud.crossprofile.browser.BravePageClassifier
 import com.shroud.crossprofile.core.model.DetectedPerson
+import com.shroud.crossprofile.core.model.GlobalProfileCandidate
+import com.shroud.crossprofile.core.model.GlobalProfileIdentificationResult
 import com.shroud.crossprofile.core.model.MultiProfileExtractionResult
+import com.shroud.crossprofile.core.model.MultiProfileMatch
 import com.shroud.crossprofile.core.model.ProfileCandidate
 import com.shroud.crossprofile.core.model.ProfileExtractionResult
 import com.shroud.crossprofile.core.model.ProfileIdentificationResult
@@ -73,6 +76,25 @@ object JsonExtractionParser {
               "confidence": 0.95
             }
             If no Instagram profile is clearly visible, set "person_name" to "" and "confidence" to 0.0.
+        """.trimIndent()
+
+        else -> """
+            You are analyzing a screenshot of an Android screen showing a person, creator, or public figure.
+            Your ONLY task is to identify and extract the main person's full display name and visible username (if any).
+
+            Ignore completely:
+            - Navigation labels, buttons, timestamps, UI chrome
+            - Unrelated ads or background noise
+
+            Respond with ONLY a valid JSON object matching this exact schema:
+            {
+              "person_name": "Full name or visible profile name",
+              "source_platform": "${sourcePlatform.name}",
+              "visible_username": "username without @ if visibly shown, otherwise null",
+              "additional_context": "brief role/category clue (max 12 words) to distinguish homonyms, or null",
+              "confidence": 0.90
+            }
+            If no person or profile name is identifiable, set "person_name" to "" and "confidence" to 0.0.
         """.trimIndent()
     }
 
@@ -397,6 +419,7 @@ object JsonExtractionParser {
                 val regex = when (destinationPlatform) {
                     SocialPlatform.INSTAGRAM -> Regex("https?://(?:www\\.|m\\.)?instagram\\.com/[^\\s\"'<>)]+", RegexOption.IGNORE_CASE)
                     SocialPlatform.FACEBOOK -> Regex("https?://(?:www\\.|m\\.)?facebook\\.com/[^\\s\"'<>)]+", RegexOption.IGNORE_CASE)
+                    else -> Regex("https?://[^\\s\"'<>)]+", RegexOption.IGNORE_CASE)
                 }
                 regex.findAll(collection.outboundLinksSummary).forEach { add(it.value) }
             }
@@ -413,5 +436,253 @@ object JsonExtractionParser {
         return merged
             .sortedWith(compareByDescending<ProfileCandidate> { it.isHighConfidence }.thenByDescending { it.confidence })
             .mapIndexed { idx, c -> c.copy(isHighConfidence = idx == 0) }
+    }
+
+    /**
+     * True SYSTEM prompt used by Gemini (`systemInstruction`) and DeepSeek (`role: "system"`)
+     * during fallback Stage 2 when Wikidata & native username/link-in-bio pivots did not suffice.
+     *
+     * Instructs the model to extract EVERY plausible official/matching profile across ALL social
+     * platforms worldwide (Instagram, Facebook, YouTube, TikTok, X, Threads, Snapchat, LinkedIn,
+     * Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia, official
+     * websites, and any OTHER platform found in the scraped results).
+     */
+    fun buildGlobalSecondStageSystemPrompt(): String = """
+        You are CrossProfile's global social-profile extraction engine.
+        Your ONLY job is to analyze FULL scraped web search results (Google Search or Brave Search) and extract ALL genuine social media, creator, developer, streaming, music, film, encyclopedic, and official profile handles for the target person or public figure across EVERY platform in the world.
+
+        Supported platform keys (use exact uppercase key):
+        INSTAGRAM, FACEBOOK, YOUTUBE, TIKTOK, X, THREADS, SNAPCHAT, LINKEDIN, REDDIT, TWITCH, TELEGRAM, BLUESKY, GITHUB, PINTEREST, SPOTIFY, IMDB, WIKIPEDIA, WEBSITE, OTHER.
+        For ANY other platform found worldwide (e.g. SoundCloud, Kick, Patreon, Substack, Weibo, VK, Mastodon, Vimeo, Behance, Linktree, Beacons, Carrd, Bento, Goodreads, Letterboxd, Apple Music, ResearchGate, Google Scholar, Discord, etc.), set "platform" to "OTHER" and fill "custom_platform" with its clean name (e.g. "SoundCloud").
+
+        Strict extraction rules:
+        1. Ground EVERY result strictly in the provided scraped search results, outbound links, metadata/JSON-LD, rendered page text, and attached screenshot (if any). NEVER fabricate or guess usernames from memory that do not appear in the provided data.
+        2. Extract ALL genuine profiles across ALL platforms found for the target person (up to 20 distinct profiles total), ordered from highest confidence to lowest confidence.
+        3. For each platform, mark the single best / official / verified account with "is_high_confidence": true. Mark alternative or fan/lookalike matches with "is_high_confidence": false and lower confidence scores.
+        4. Reject non-profile paths such as /p/, /reel/, /reels/, /watch?v=, /shorts/, /status/, /groups/, /events/, /explore/, /login/, /share/, news articles, and unrelated people with similar names.
+        5. Always return bare usernames where applicable (no leading @ for Instagram/X/TikTok/Threads/Twitch/Telegram/GitHub/Pinterest; keep "profile.php?id=<digits>" for numeric Facebook URLs; keep full HTTPS "url" for every profile whenever available, especially for YOUTUBE channel IDs, LINKEDIN, SPOTIFY, IMDB, WIKIPEDIA, WEBSITE, and OTHER).
+        6. For Google Search results, pay close attention to handles inside result titles/headers like "Instagram · <handle>", "TikTok · @<handle>", "YouTube · @<handle>", "(@<handle>)", and citation pills even when outbound href links are wrapped by Google.
+        7. If NO social profile at all appears for the target person in the scraped data, return "uncertain": true and "profiles": [].
+
+        Respond with ONLY a valid JSON object matching this exact schema (no markdown fences, no prose):
+        {
+          "person_name": "Target Person Name",
+          "uncertain": false,
+          "profiles": [
+            {
+              "platform": "INSTAGRAM",
+              "custom_platform": null,
+              "username": "official_handle",
+              "url": "https://www.instagram.com/official_handle/",
+              "confidence": 0.96,
+              "is_high_confidence": true,
+              "reason": "Verified official account matching scraped result"
+            },
+            {
+              "platform": "OTHER",
+              "custom_platform": "SoundCloud",
+              "username": "artist-handle",
+              "url": "https://soundcloud.com/artist-handle",
+              "confidence": 0.85,
+              "is_high_confidence": true,
+              "reason": "Official SoundCloud link in results"
+            }
+          ]
+        }
+    """.trimIndent()
+
+    fun buildGlobalSecondStageUserPrompt(
+        personName: String,
+        sourcePlatform: SocialPlatform?,
+        scrapedContext: String,
+        hasAttachedScreenshots: Boolean,
+        searchEngine: SearchEngine
+    ): String {
+        val engineName = searchEngine.displayName
+        val sourceLine = sourcePlatform?.displayName ?: "Any Screen / External App"
+        val screenshotNote = if (hasAttachedScreenshots) {
+            "\nNote: One or more screenshots of the rendered $engineName results page are attached because automated DOM extraction was partial. Read all visible titles, URLs, snippets, and handles from both the screenshot(s) and text below."
+        } else {
+            ""
+        }
+        return """
+            Target person: "$personName"
+            Discovered on: $sourceLine
+            Fallback search engine: $engineName$screenshotNote
+
+            Extract ALL social media and public profile accounts for "$personName" across Instagram, Facebook, YouTube, TikTok, X, Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia, official websites, and any other platform present in the scraped data below.
+
+            --- FULL SCRAPED ${engineName.uppercase()} WEBPAGE DATA ---
+            $scrapedContext
+        """.trimIndent()
+    }
+
+    fun parseGlobalSecondStage(
+        rawText: String,
+        personName: String,
+        sourcePlatform: SocialPlatform?,
+        modelUsed: String
+    ): GlobalProfileIdentificationResult {
+        val obj = extractJsonObject(rawText)
+            ?: throw IllegalArgumentException("Model did not return valid JSON for global profile extraction.")
+
+        val uncertainFlag = obj["uncertain"]?.jsonPrimitive?.booleanOrNull ?: false
+        val arr = obj["profiles"] as? JsonArray ?: (obj["candidates"] as? JsonArray)
+        val seen = mutableSetOf<String>()
+        val candidates = mutableListOf<GlobalProfileCandidate>()
+
+        if (arr != null) {
+            for (elem in arr) {
+                val po = elem as? JsonObject ?: continue
+                val platRaw = po["platform"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                val customRaw = po["custom_platform"]?.jsonPrimitive?.contentOrNull
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                val rawUrl = po["url"]?.jsonPrimitive?.contentOrNull
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                val rawUser = po["username"]?.jsonPrimitive?.contentOrNull
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+
+                val (detectedPlatform, detectedCustom) = when {
+                    platRaw.isNotBlank() -> {
+                        val p = SocialPlatform.fromString(platRaw)
+                        if (p != null) p to (if (p == SocialPlatform.OTHER) (customRaw ?: platRaw.takeUnless { it.equals("OTHER", true) }) else null)
+                        else SocialPlatform.OTHER to (customRaw ?: platRaw)
+                    }
+                    rawUrl != null -> UsernameValidator.detectPlatformFromUrl(rawUrl) ?: (SocialPlatform.OTHER to customRaw)
+                    else -> continue
+                }
+
+                val validated = UsernameValidator.validateAndBuild(
+                    rawIdentifier = rawUser,
+                    platform = detectedPlatform,
+                    directUrl = rawUrl
+                ) ?: continue
+
+                val key = "${detectedPlatform.name}:${(detectedCustom ?: customRaw).orEmpty().lowercase()}|${validated.username.lowercase()}"
+                if (!seen.add(key)) continue
+
+                val conf = (po["confidence"]?.jsonPrimitive?.doubleOrNull ?: 0.55).coerceIn(0.0, 1.0)
+                val reason = po["reason"]?.jsonPrimitive?.contentOrNull
+                    ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                val isHigh = po["is_high_confidence"]?.jsonPrimitive?.booleanOrNull ?: false
+
+                candidates.add(
+                    GlobalProfileCandidate(
+                        platform = detectedPlatform,
+                        customPlatformName = if (detectedPlatform == SocialPlatform.OTHER) (customRaw ?: detectedCustom) else null,
+                        username = validated.username,
+                        url = validated.canonicalUrl,
+                        confidence = conf,
+                        reason = reason,
+                        isHighConfidence = isHigh
+                    )
+                )
+                if (candidates.size >= 20) break
+            }
+        }
+
+        val finalUncertain = uncertainFlag && candidates.isEmpty()
+        return GlobalProfileIdentificationResult(
+            personName = obj["person_name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: personName,
+            sourcePlatform = sourcePlatform,
+            candidates = if (finalUncertain) emptyList() else candidates,
+            isUncertain = finalUncertain,
+            rawResponse = rawText.take(3_500),
+            modelUsed = modelUsed
+        )
+    }
+
+    /**
+     * Merges global AI-extracted profiles with any additional verified social profile URLs
+     * directly discovered in scraped search results across ALL supported platforms.
+     */
+    fun mergeWithGlobalSupplementalCandidates(
+        aiResult: GlobalProfileIdentificationResult,
+        collection: SearchResultCollection,
+        maxTotal: Int = 24
+    ): List<MultiProfileMatch> {
+        val engineName = collection.searchEngine.displayName
+        val seen = mutableSetOf<String>()
+        val merged = mutableListOf<MultiProfileMatch>()
+
+        fun tryAdd(
+            platform: SocialPlatform,
+            customName: String?,
+            rawUser: String?,
+            rawUrl: String?,
+            confidence: Double,
+            reason: String?,
+            preferHigh: Boolean
+        ) {
+            if (merged.size >= maxTotal) return
+            val validated = UsernameValidator.validateAndBuild(rawUser, platform, rawUrl) ?: return
+            val cleanCustom = if (platform == SocialPlatform.OTHER) customName?.trim()?.takeIf { it.isNotBlank() } else null
+            val key = "${platform.name}:${cleanCustom.orEmpty().lowercase()}|${validated.username.lowercase()}"
+            if (!seen.add(key)) return
+            merged.add(
+                MultiProfileMatch(
+                    personName = aiResult.personName,
+                    destinationPlatform = platform,
+                    customPlatformName = cleanCustom,
+                    username = validated.username,
+                    canonicalUrl = validated.canonicalUrl,
+                    confidence = confidence.coerceIn(0.0, 1.0),
+                    reason = reason,
+                    isTopMatch = preferHigh,
+                    sourceTag = engineName
+                )
+            )
+        }
+
+        aiResult.candidates.forEach { c ->
+            tryAdd(c.platform, c.customPlatformName, c.username, c.url, c.confidence, c.reason, c.isHighConfidence)
+        }
+
+        val discoveredUrls = buildList {
+            collection.results.forEach { item ->
+                add(item.url)
+                BravePageClassifier.synthesizeAnySocialUrlFromCardText(item.title, "", item.snippet)?.let(this::add)
+            }
+            if (collection.outboundLinksSummary.isNotBlank()) {
+                Regex("https?://[^\\s\"'<>)]+", RegexOption.IGNORE_CASE)
+                    .findAll(collection.outboundLinksSummary)
+                    .forEach { add(it.value) }
+            }
+        }
+
+        for (url in discoveredUrls) {
+            if (merged.size >= maxTotal) break
+            val (platform, customName) = UsernameValidator.detectPlatformFromUrl(url) ?: continue
+            tryAdd(
+                platform = platform,
+                customName = customName,
+                rawUser = null,
+                rawUrl = url,
+                confidence = 0.48,
+                reason = "Found in $engineName results",
+                preferHigh = false
+            )
+        }
+
+        if (merged.isEmpty()) return emptyList()
+
+        return merged
+            .groupBy { it.platformStorageKey() }
+            .values
+            .flatMap { group ->
+                val sorted = group.sortedWith(
+                    compareByDescending<MultiProfileMatch> { it.isTopMatch }.thenByDescending { it.confidence }
+                )
+                sorted.mapIndexed { idx, item -> item.copy(isTopMatch = idx == 0) }
+            }
+            .sortedWith(
+                compareBy<MultiProfileMatch> { it.destinationPlatform.sortOrder }
+                    .thenBy { it.platformDisplayLabel() }
+                    .thenByDescending { it.isTopMatch }
+                    .thenByDescending { it.confidence }
+            )
     }
 }

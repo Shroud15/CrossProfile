@@ -1,22 +1,15 @@
-CrossProfile connects Facebook and Instagram profiles in one tap — and works on any screen across your entire phone to identify people and celebrities.
+CrossProfile connects Facebook and Instagram profiles in one tap — and discovers matching profiles across YouTube, TikTok, X, Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia, official websites, and more from any screen on your phone.
 
-Viewing someone on Facebook and want their Instagram (or vice versa)? With Multi-Detection off, tapping the floating bubble or top Quick Settings tile on Facebook automatically opens their Instagram profile, and on Instagram automatically opens their Facebook profile.
+Viewing someone on Facebook and want their Instagram (or vice versa)? With Multi-Detection off, tapping the floating bubble or top Quick Settings tile automatically opens the matching profile on the other app — while keeping extra discovered handles ready in a minimized bubble.
 
-On any other app, video, article, or photo? You do not need Facebook or Instagram open. Tap the floating bubble or top Quick Settings tile right on that screen to recognize who the people or celebrities are — even when their names are not written in text — and pop up their Facebook and Instagram usernames in a floating results bubble, ranked from highest-confidence best match down to lower-confidence alternatives.
+On any other app, video, article, or photo? You do not need Facebook or Instagram open. Tap the floating bubble or top Quick Settings tile right on that screen to recognize up to 6 people or celebrities (even without names written in text) and pop up their verified handles across platforms worldwide, ranked highest to lowest confidence.
 
-Key Features:
-• Automatic Facebook ⇄ Instagram opening when Multi-Detection is off (supports FB, FB Lite, IG, IG Lite, and custom package names)
-• Multi-Detection mode & universal any-screen people/celebrity recognition (up to 6 people per screen, inside FB/IG or any other app)
-• Floating results bubble showing Facebook and Instagram handles ranked from high confidence to low confidence
-• Trigger anywhere via Quick Settings Tile, customizable draggable Floating Bubble, or Home photo picker
-• Popup-free direct screenshots on Android 11+ (MediaProjection fallback on Android 9–10)
-• 1.5s accidental Back-button guard when opening a profile
-• Searchable local History with full-screen Search Details and pinch/double-tap zoomable screenshot viewer
-• Optional on-device screening to save AI tokens on empty or non-person screenshots
-• Material 3 Expressive UI with Light, Dark, System, and dynamic color themes
+How it resolves profiles:
+• Primary (zero CAPTCHAs): Wikidata Knowledge Graph (CC0 1.0) + native Kotlin username pivot & Link-in-Bio / rel="me" crawler (MIT Maigret/Sherlock patterns)
+• Strict fallback only when needed: Google Search or Brave Search WebView + global AI extraction across every platform worldwide
+• Clean URLs: Strips common tracking parameters (fbclid, igsh, utm_*, etc.)
 
 Privacy & Security:
 • Bring your own Gemini or DeepSeek API key — encrypted at rest with Android Keystore AES-256-GCM
 • Zero trackers, zero analytics, no developer backend or subscription, cloud backups disabled
-• Uses vision-model identification (not a proprietary biometric face database); BYOK provider free-tier or usage terms apply
 • Never reads screen text (`canRetrieveWindowContent="false"`) and never bypasses CAPTCHAs

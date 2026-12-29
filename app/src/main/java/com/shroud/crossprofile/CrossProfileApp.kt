@@ -10,6 +10,7 @@ import com.shroud.crossprofile.core.security.SecureCredentialStore
 import com.shroud.crossprofile.core.util.ImageUtils
 import com.shroud.crossprofile.data.db.CrossProfileDatabase
 import com.shroud.crossprofile.data.repository.HistoryRepository
+import com.shroud.crossprofile.osint.GlobalOsintResolver
 import com.shroud.crossprofile.pipeline.IdentificationPipeline
 import com.shroud.crossprofile.platform.SocialPlatformDetector
 import com.shroud.crossprofile.screening.OnDeviceModelManager
@@ -41,6 +42,9 @@ class CrossProfileApp : Application() {
     lateinit var screenshotScreener: OnDeviceScreenshotScreener
         private set
 
+    lateinit var osintResolver: GlobalOsintResolver
+        private set
+
     lateinit var pipeline: IdentificationPipeline
         private set
 
@@ -57,13 +61,15 @@ class CrossProfileApp : Application() {
         platformDetector = SocialPlatformDetector(this)
         modelManager = OnDeviceModelManager(this)
         screenshotScreener = OnDeviceScreenshotScreener(modelManager)
+        osintResolver = GlobalOsintResolver()
         pipeline = IdentificationPipeline(
             context = this,
             providerManager = providerManager,
             platformDetector = platformDetector,
             preferences = preferences,
             historyRepository = historyRepository,
-            screenshotScreener = screenshotScreener
+            screenshotScreener = screenshotScreener,
+            osintResolver = osintResolver
         )
     }
 

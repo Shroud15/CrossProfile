@@ -100,10 +100,11 @@ fun HistoryScreen(app: CrossProfileApp) {
     }.collectAsState(initial = emptyList())
 
     val reopenEntry: (IdentificationEntity) -> Unit = { item ->
-        val dst = SocialPlatform.fromString(item.destinationPlatform)
+        val (dst, _) = SocialPlatform.parseStorageKey(item.destinationPlatform)
         val user = item.destinationUsername
-        if (dst != null && !user.isNullOrBlank()) {
-            UsernameValidator.validateAndBuild(user, dst)?.let {
+        val url = item.destinationUrl
+        if (!user.isNullOrBlank() || !url.isNullOrBlank()) {
+            UsernameValidator.validateAndBuild(user, dst, directUrl = url)?.let {
                 ProfileLauncher.launch(context, it, customPackageName = prefs.customPackageFor(dst))
             }
         }
@@ -265,8 +266,10 @@ private fun HistoryEntryCard(
     onReopen: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val srcShort = SocialPlatform.fromString(entry.sourcePlatform)?.shortName ?: entry.sourcePlatform
-    val dstShort = SocialPlatform.fromString(entry.destinationPlatform)?.shortName ?: entry.destinationPlatform
+    val (srcPlat, srcCust) = SocialPlatform.parseStorageKey(entry.sourcePlatform)
+    val (dstPlat, dstCust) = SocialPlatform.parseStorageKey(entry.destinationPlatform)
+    val srcShort = srcCust?.take(4)?.uppercase() ?: srcPlat.shortName
+    val dstShort = dstCust?.take(4)?.uppercase() ?: dstPlat.shortName
     val outcome = runCatching { IdentificationOutcome.valueOf(entry.outcome) }.getOrNull()
     val dateFormatter = remember { SimpleDateFormat("MMM d, yyyy • HH:mm", Locale.getDefault()) }
     val timestamp = remember(entry.timestampMs, dateFormatter) { dateFormatter.format(Date(entry.timestampMs)) }
@@ -415,12 +418,12 @@ private fun HistoryEntryDetailDialog(
     onReopen: () -> Unit,
     onDelete: () -> Unit
 ) {
-    val srcPlatform = SocialPlatform.fromString(entry.sourcePlatform)
-    val dstPlatform = SocialPlatform.fromString(entry.destinationPlatform)
-    val srcName = srcPlatform?.displayName ?: entry.sourcePlatform
-    val dstName = dstPlatform?.displayName ?: entry.destinationPlatform
-    val srcShort = srcPlatform?.shortName ?: entry.sourcePlatform
-    val dstShort = dstPlatform?.shortName ?: entry.destinationPlatform
+    val (srcPlatform, srcCustom) = SocialPlatform.parseStorageKey(entry.sourcePlatform)
+    val (dstPlatform, dstCustom) = SocialPlatform.parseStorageKey(entry.destinationPlatform)
+    val srcName = srcCustom ?: srcPlatform.displayName
+    val dstName = dstCustom ?: dstPlatform.displayName
+    val srcShort = srcCustom?.take(4)?.uppercase() ?: srcPlatform.shortName
+    val dstShort = dstCustom?.take(4)?.uppercase() ?: dstPlatform.shortName
     val outcome = runCatching { IdentificationOutcome.valueOf(entry.outcome) }.getOrNull()
     val dateFormatter = remember { SimpleDateFormat("MMM d, yyyy • HH:mm:ss", Locale.getDefault()) }
     val timestamp = remember(entry.timestampMs, dateFormatter) { dateFormatter.format(Date(entry.timestampMs)) }

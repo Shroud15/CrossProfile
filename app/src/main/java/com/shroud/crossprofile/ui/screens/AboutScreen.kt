@@ -54,15 +54,28 @@ fun AboutScreen(onBack: () -> Unit) {
 
         item {
             InfoCard(
-                title = "Core Architecture",
-                body = "1. Trigger via Quick Settings Tile, Floating Bubble, or Screenshot Picker.\n" +
+                title = "Core Architecture (OSINT-First)",
+                body = "1. Trigger via Quick Settings Tile, Floating Bubble, or Screenshot Picker on any app or screen.\n" +
                     "2. Direct popup-free screenshot via AccessibilityService (Android 11+) with MediaProjection fallback (Android 9–10).\n" +
-                    "3. Automatic source platform detection (Facebook, FB Lite, Instagram, IG Lite, or custom package overrides).\n" +
-                    "4. AI Call 1 (selected provider) extracts the profile name (or up to 6 names in Multi-Detection mode).\n" +
-                    "5. Embedded WebView loads the real Google Search or Brave Search website (no commercial Search APIs).\n" +
-                    "6. Multi-level scraper runs Rendered DOM (JS + modern Google card/handle recovery), Raw HTML (Jsoup), Visible Text, and Viewport Screenshot fallback.\n" +
-                    "7. AI Call 2 (exact same provider & model) identifies the destination usernames.\n" +
-                    "8. Strict URL/username validation launches the native app (or browser fallback)."
+                    "3. Automatic core swap detection (Facebook, FB Lite, Instagram, IG Lite) or universal any-screen mode.\n" +
+                    "4. AI Call 1 (selected provider) extracts the profile name (or up to 6 people & celebrities).\n" +
+                    "5. Primary Tool 1 — Wikidata Knowledge Graph (CC0 1.0): resolves verified official handles across Instagram, Facebook, YouTube, TikTok, X, Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia & websites with zero CAPTCHAs.\n" +
+                    "6. Primary Tool 2 — Native Kotlin Username Pivot & Link-in-Bio Crawler (MIT Maigret/Sherlock patterns): checks public handles and extracts rel=\"me\" / JSON-LD sameAs links.\n" +
+                    "7. Strict Fallback ONLY when needed: loads Google Search or Brave Search in WebView with multi-platform keywords, scrapes rendered DOM/HTML/text/screenshot, and sends it to AI Call 2 (same provider & model) with a global system prompt extracting ALL worldwide platforms.\n" +
+                    "8. Strict URL validation + tracking-param cleanup opens native apps or shows every match ranked in the floating bubble."
+            )
+        }
+
+        item {
+            InfoCard(
+                title = "Open-Source Credits & Data Sources",
+                body = "• Wikidata Entity & Social Graph — CC0 1.0 Public Domain\n" +
+                    "• Maigret (soxoj/maigret) & Sherlock (sherlock-project/sherlock) username rules — MIT License\n" +
+                    "• ClearURLs tracking parameter cleanup rules — LGPL-3.0 pattern\n" +
+                    "• OpenCV Zoo YuNet Face Detector — MIT License\n" +
+                    "• PaddleOCR / PP-OCRv3 Mobile — Apache License 2.0\n" +
+                    "• ONNX Runtime Android & Jsoup — MIT License\n" +
+                    "• OkHttp, AndroidX, Jetpack Compose & Kotlin — Apache License 2.0"
             )
         }
 

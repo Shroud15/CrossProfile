@@ -3,6 +3,7 @@ package com.shroud.crossprofile.ai
 import android.util.Base64
 import com.shroud.crossprofile.core.model.AIProviderException
 import com.shroud.crossprofile.core.model.AIProviderType
+import com.shroud.crossprofile.core.model.GlobalProfileIdentificationResult
 import com.shroud.crossprofile.core.model.MultiProfileExtractionResult
 import com.shroud.crossprofile.core.model.ProfileExtractionResult
 import com.shroud.crossprofile.core.model.ProfileIdentificationResult
@@ -164,6 +165,48 @@ class GeminiProvider(
         }
     }
 
+    override suspend fun identifyAllSocialProfiles(
+        personName: String,
+        sourcePlatform: SocialPlatform?,
+        scrapedSearchResults: SearchResultCollection
+    ): GlobalProfileIdentificationResult = withContext(Dispatchers.IO) {
+        val systemPrompt = JsonExtractionParser.buildGlobalSecondStageSystemPrompt()
+        val userPrompt = JsonExtractionParser.buildGlobalSecondStageUserPrompt(
+            personName = personName,
+            sourcePlatform = sourcePlatform,
+            scrapedContext = scrapedSearchResults.toPromptContext(),
+            hasAttachedScreenshots = scrapedSearchResults.pageScreenshots.isNotEmpty(),
+            searchEngine = scrapedSearchResults.searchEngine
+        )
+        SafeLogger.i(
+            TAG,
+            "Stage 2 GLOBAL Gemini call starting (model=$modelId, promptChars=${userPrompt.length}, " +
+                "screenshots=${scrapedSearchResults.pageScreenshots.size})"
+        )
+        val (text, usedModel) = executeWithGeminiFailover(
+            prompt = userPrompt,
+            images = scrapedSearchResults.pageScreenshots.take(2),
+            systemInstruction = systemPrompt
+        )
+        SafeLogger.i(TAG, "Stage 2 GLOBAL Gemini call succeeded (usedModel=$usedModel, responseChars=${text.length})")
+        try {
+            JsonExtractionParser.parseGlobalSecondStage(
+                rawText = text,
+                personName = personName,
+                sourcePlatform = sourcePlatform,
+                modelUsed = usedModel
+            )
+        } catch (e: Exception) {
+            throw AIProviderException(
+                provider = type,
+                code = "PARSE_ERROR",
+                message = "Gemini ($usedModel) returned an unexpected format while extracting global social profiles.",
+                recoverableHint = "Retry the search or select 'gemini-3.5-flash-lite'.",
+                cause = e
+            )
+        }
+    }
+
     override suspend fun testConnection(probeImage: ByteArray): ProviderTestResult = withContext(Dispatchers.IO) {
         val start = System.currentTimeMillis()
         if (!supportsVision) {
@@ -220,7 +263,8 @@ class GeminiProvider(
      */
     private suspend fun executeWithGeminiFailover(
         prompt: String,
-        images: List<ByteArray>
+        images: List<ByteArray>,
+        systemInstruction: String? = null
     ): Pair<String, String> {
         val primary = normalizeModelId(modelId)
         val candidates = buildList {
@@ -237,7 +281,8 @@ class GeminiProvider(
                 val text = executeSingleModelWithMimeFallback(
                     normalizedModel = candidateModel,
                     prompt = prompt,
-                    images = images
+                    images = images,
+                    systemInstruction = systemInstruction
                 )
                 return text to candidateModel
             } catch (e: AIProviderException) {
@@ -265,12 +310,14 @@ class GeminiProvider(
     private suspend fun executeSingleModelWithMimeFallback(
         normalizedModel: String,
         prompt: String,
-        images: List<ByteArray>
+        images: List<ByteArray>,
+        systemInstruction: String? = null
     ): String {
         val primaryPayload = buildRequestPayload(
             prompt = prompt,
             images = images,
-            includeJsonMimeType = true
+            includeJsonMimeType = true,
+            systemInstruction = systemInstruction
         )
         return try {
             executeGenerateContent(normalizedModel, primaryPayload)
@@ -279,14 +326,19 @@ class GeminiProvider(
             if (e.code == "HTTP_400" && (
                     lower.contains("responsemimetype") ||
                         lower.contains("response_mime_type") ||
-                        lower.contains("json mode")
+                        lower.contains("json mode") ||
+                        lower.contains("systeminstruction") ||
+                        lower.contains("system_instruction")
                     )
             ) {
-                SafeLogger.w(TAG, "Retrying $normalizedModel without responseMimeType")
+                val dropSys = lower.contains("systeminstruction") || lower.contains("system_instruction")
+                SafeLogger.w(TAG, "Retrying $normalizedModel with relaxed generation options (dropSystem=$dropSys)")
+                val fallbackPrompt = if (dropSys && !systemInstruction.isNullOrBlank()) "$systemInstruction\n\n$prompt" else prompt
                 val fallbackPayload = buildRequestPayload(
-                    prompt = prompt,
+                    prompt = fallbackPrompt,
                     images = images,
-                    includeJsonMimeType = false
+                    includeJsonMimeType = false,
+                    systemInstruction = if (dropSys) null else systemInstruction
                 )
                 executeGenerateContent(normalizedModel, fallbackPayload)
             } else {
@@ -298,9 +350,17 @@ class GeminiProvider(
     private fun buildRequestPayload(
         prompt: String,
         images: List<ByteArray>,
-        includeJsonMimeType: Boolean
+        includeJsonMimeType: Boolean,
+        systemInstruction: String? = null
     ): String {
         val body = buildJsonObject {
+            if (!systemInstruction.isNullOrBlank()) {
+                putJsonObject("systemInstruction") {
+                    putJsonArray("parts") {
+                        addJsonObject { put("text", systemInstruction) }
+                    }
+                }
+            }
             putJsonArray("contents") {
                 addJsonObject {
                     put("role", "user")

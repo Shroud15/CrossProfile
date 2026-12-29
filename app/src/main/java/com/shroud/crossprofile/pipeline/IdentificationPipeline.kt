@@ -1,6 +1,5 @@
 package com.shroud.crossprofile.pipeline
 
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -8,18 +7,20 @@ import com.shroud.crossprofile.MainActivity
 import com.shroud.crossprofile.ai.AIProvider
 import com.shroud.crossprofile.ai.AIProviderManager
 import com.shroud.crossprofile.ai.JsonExtractionParser
-import com.shroud.crossprofile.browser.BraveParallelScraper
 import com.shroud.crossprofile.browser.BravePageClassifier
+import com.shroud.crossprofile.browser.BraveParallelScraper
 import com.shroud.crossprofile.browser.BraveSearchHostActivity
 import com.shroud.crossprofile.browser.BraveSearchSessionBridge
 import com.shroud.crossprofile.core.model.AIProviderException
 import com.shroud.crossprofile.core.model.BraveSearchException
 import com.shroud.crossprofile.core.model.DetectedPerson
+import com.shroud.crossprofile.core.model.GlobalProfileIdentificationResult
 import com.shroud.crossprofile.core.model.IdentificationOutcome
 import com.shroud.crossprofile.core.model.MultiProfileMatch
 import com.shroud.crossprofile.core.model.PipelineStage
 import com.shroud.crossprofile.core.model.PipelineUiState
 import com.shroud.crossprofile.core.model.SearchEngine
+import com.shroud.crossprofile.core.model.SearchResultCollection
 import com.shroud.crossprofile.core.model.SocialPlatform
 import com.shroud.crossprofile.core.model.TriggerSource
 import com.shroud.crossprofile.core.preferences.AppPreferences
@@ -29,6 +30,7 @@ import com.shroud.crossprofile.core.util.SafeLogger
 import com.shroud.crossprofile.core.util.SearchQueryBuilder
 import com.shroud.crossprofile.core.util.UsernameValidator
 import com.shroud.crossprofile.data.repository.HistoryRepository
+import com.shroud.crossprofile.osint.GlobalOsintResolver
 import com.shroud.crossprofile.platform.ProfileLauncher
 import com.shroud.crossprofile.platform.SocialPlatformDetector
 import com.shroud.crossprofile.screening.OnDeviceScreenshotScreener
@@ -45,19 +47,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 
 /**
- * Unified CrossProfile pipeline supporting:
- * 1. Normal single-profile mode (FB -> IG or IG -> FB)
- * 2. On-demand Multi-Detection mode (text names + visually recognized famous celebrities):
- *    - 1 name -> directly opens destination app
- *    - 2+ names -> searches each on Brave Search (full-page no-scroll) with pipelined async
- *      AI Call 2 calls, then pops up [MultiResultsBubbleService]!
- * 3. Non-FB/IG ("other app") mode:
- *    - First runs staged on-device ONNX Runtime screening (YuNet -> YOLO11n -> PP-OCRv3 -> NER PER)
- *      to skip AI completely when no face/person/name is present (saving tokens!).
- *    - When screening passes, extracts all names/celebrities and searches BOTH Facebook & Instagram
- *      for each, showing all links in the squircle floating bubble!
- * 4. Dynamic 8-dot Material Expressive progress notifications with Cancel (×) action.
- * 5. Low-resolution screenshot thumbnails saved per Room history entry.
+ * OSINT-First CrossProfile pipeline (v1.1.0):
+ *
+ * 1. **Stage 1 (AI Vision Call 1):** Identifies person(s) & celebrities from the screenshot.
+ * 2. **Primary Resolution (NO WebView, NO CAPTCHA, NO AI Call 2):**
+ *    - **Tool 1:** Wikidata Knowledge Graph (CC0 1.0) — official handles across IG, FB, YT, TikTok, X,
+ *      Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia, Website.
+ *    - **Tool 2:** Native Kotlin Username Pivot (MIT Maigret/Sherlock patterns) + Link-in-Bio / `rel="me"` / `sameAs` crawler.
+ * 3. **Strict Fallback ONLY when Tool 1 + Tool 2 yield insufficient results:**
+ *    - Scrapes the user's selected search engine (**Google Search** or **Brave Search**) using multi-platform keywords.
+ *    - Sends scraped data to **AI Call 2** (`identifyAllSocialProfiles`) with a global system prompt extracting ALL platforms worldwide.
+ * 4. **Smart Delivery:**
+ *    - Single-profile FB ⇄ IG mode (Multi-Detection OFF): auto-launches opposite app if found, plus keeps minimized bubble if extra platforms exist.
+ *    - Multi-Detection / Any-Screen mode: pops open the full dynamic multi-platform floating bubble!
  */
 class IdentificationPipeline(
     private val context: Context,
@@ -65,7 +67,8 @@ class IdentificationPipeline(
     private val platformDetector: SocialPlatformDetector,
     private val preferences: AppPreferences,
     private val historyRepository: HistoryRepository,
-    private val screenshotScreener: OnDeviceScreenshotScreener
+    private val screenshotScreener: OnDeviceScreenshotScreener,
+    private val osintResolver: GlobalOsintResolver = GlobalOsintResolver()
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var activeJob: Job? = null
@@ -104,22 +107,10 @@ class IdentificationPipeline(
             )
 
             val detected = platformHint ?: platformDetector.detectCurrentOrRecent().platform
-            val isOtherApp = detected == null
-
-            if (isOtherApp) {
-                // Non-FB/IG app: run on-device ONNX screening first (if enabled) and collect BOTH FB + IG
-                launchOtherAppPipeline(
-                    screenshotBytes = screenshotBytes,
-                    triggerSource = triggerSource,
-                    prefs = prefs
-                )
+            if (detected == null) {
+                launchOtherAppPipeline(screenshotBytes, triggerSource, prefs)
             } else {
-                launchSocialAppPipeline(
-                    screenshotBytes = screenshotBytes,
-                    sourcePlatform = detected,
-                    triggerSource = triggerSource,
-                    prefs = prefs
-                )
+                launchSocialAppPipeline(screenshotBytes, detected, triggerSource, prefs)
             }
         }
     }
@@ -157,7 +148,6 @@ class IdentificationPipeline(
         activeJob = scope.launch {
             val thumbPath = ImageUtils.saveHistoryThumbnail(context.filesDir, screenshotBytes)
             try {
-                // On-device ONNX Runtime screening before spending ANY AI tokens (skip for manual picks)
                 if (prefs.onDeviceScreeningEnabled && triggerSource != TriggerSource.MANUAL_IMAGE_PICK) {
                     PipelineNotificationHelper.showStep(
                         context = context,
@@ -194,11 +184,10 @@ class IdentificationPipeline(
                             return@launch
                         }
                         is OnDeviceScreenshotScreener.ScreeningResult.ModelsMissing -> {
-                            SafeLogger.w(TAG, "On-device models missing: ${screening.detail}")
                             PipelineController.reportError(
                                 title = "Download on-device models",
                                 message = screening.detail,
-                                hint = "Open Settings → On-Device Models to install YuNet (0.23 MB) and optional OCR/NER packs, or turn off On-Device Screening."
+                                hint = "Open Settings → On-Device Models to install YuNet (0.23 MB), or turn off On-Device Screening."
                             )
                             PipelineNotificationHelper.showStep(
                                 context = context,
@@ -247,17 +236,13 @@ class IdentificationPipeline(
                     return@launch
                 }
 
-                // For every detected person from an external app, search BOTH Instagram & Facebook
-                val targets = multi.people.flatMap { person ->
-                    listOf(person to SocialPlatform.INSTAGRAM, person to SocialPlatform.FACEBOOK)
-                }
-                runMultiTargetSearches(
+                runGlobalResolutionPipeline(
                     provider = provider,
                     sourcePlatform = null,
-                    targets = targets,
+                    people = multi.people,
                     thumbPath = thumbPath,
                     showForeground = showForeground,
-                    forceBubble = true
+                    multiMode = true
                 )
             } catch (e: CancellationException) {
                 throw e
@@ -281,12 +266,9 @@ class IdentificationPipeline(
         val multiMode = prefs.multiDetectionEnabled
 
         activeJob = scope.launch {
-            var provider: AIProvider? = null
             val thumbPath = ImageUtils.saveHistoryThumbnail(context.filesDir, screenshotBytes)
-
             try {
-                provider = providerManager.resolveActiveProvider()
-
+                val provider = providerManager.resolveActiveProvider()
                 PipelineController.update {
                     it.copy(
                         isRunning = true,
@@ -311,12 +293,7 @@ class IdentificationPipeline(
                     ongoing = true
                 )
 
-                // ---------- STAGE 1: SINGLE vs MULTI DETECTION ----------
-                // ALWAYS search BOTH Instagram AND Facebook for every detected person so the
-                // bubble never shows only Facebook (or only Instagram) and always includes all
-                // possible matching profiles with the top high-confidence match highlighted.
-                val detectedPeople: List<DetectedPerson>
-                if (multiMode) {
+                val detectedPeople: List<DetectedPerson> = if (multiMode) {
                     val multi = withTimeout(AI_CALL_TIMEOUT_MS) {
                         provider.extractProfilesFromImage(screenshotBytes, sourcePlatform)
                     }
@@ -326,7 +303,7 @@ class IdentificationPipeline(
                         PipelineNotificationHelper.showStep(context, 2, "No profiles found", msg, "Error", ongoing = false, failed = true)
                         return@launch
                     }
-                    detectedPeople = multi.people
+                    multi.people
                 } else {
                     val extraction = withTimeout(AI_CALL_TIMEOUT_MS) {
                         provider.extractProfileFromImage(screenshotBytes, sourcePlatform)
@@ -335,14 +312,14 @@ class IdentificationPipeline(
                         val msg = "${provider.type.shortName} could not read a ${sourcePlatform.displayName} profile name."
                         recordHistorySafe(
                             extraction.personName, sourcePlatform, extraction.visibleUsername,
-                            destinationPlatform, null, null, provider, null,
+                            destinationPlatform, null, null, null, provider, null,
                             extraction.confidence, IdentificationOutcome.FAILED, msg, thumbPath
                         )
                         PipelineController.reportError("Profile name not identifiable", msg, "Ensure the profile header is clearly visible.")
                         PipelineNotificationHelper.showStep(context, 2, "Name not found", msg, "Error", ongoing = false, failed = true)
                         return@launch
                     }
-                    detectedPeople = listOf(
+                    listOf(
                         DetectedPerson(
                             personName = extraction.personName,
                             visibleUsername = extraction.visibleUsername,
@@ -352,28 +329,14 @@ class IdentificationPipeline(
                     )
                 }
 
-                val firstPerson = detectedPeople.first()
-                PipelineController.update {
-                    it.copy(
-                        extractedName = firstPerson.personName,
-                        extractedSourceUsername = firstPerson.visibleUsername,
-                        extractionConfidence = firstPerson.confidence
-                    )
-                }
-
-                // Always search BOTH Instagram & Facebook in parallel for every detected person!
-                val targets = detectedPeople.flatMap { person ->
-                    listOf(person to SocialPlatform.INSTAGRAM, person to SocialPlatform.FACEBOOK)
-                }
-                runMultiTargetSearches(
+                runGlobalResolutionPipeline(
                     provider = provider,
                     sourcePlatform = sourcePlatform,
-                    targets = targets,
+                    people = detectedPeople,
                     thumbPath = thumbPath,
                     showForeground = showForeground,
-                    forceBubble = true
+                    multiMode = multiMode
                 )
-                return@launch
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -386,33 +349,282 @@ class IdentificationPipeline(
     }
 
     /**
-     * Ultra-fast parallel multi-search runner (target: well under 20 seconds total!):
-     * - Runs up to 3 image-blocked headless Brave Search WebViews concurrently via [BraveParallelScraper].
-     * - Dispatches AI Call 2 (`identifyDestinationUsername`) immediately inside `async` as each
-     *   query finishes scraping so network/AI calls overlap completely!
+     * Executes Tool 1 (Wikidata) + Tool 2 (Native Kotlin Username Pivot & Link-in-Bio Crawler) FIRST.
+     * Reserves Google/Brave Search scraping + global AI Call 2 STRICTLY as a fallback when those
+     * two engines return insufficient matches.
      */
-    private suspend fun runMultiTargetSearches(
+    private suspend fun runGlobalResolutionPipeline(
         provider: AIProvider,
         sourcePlatform: SocialPlatform?,
-        targets: List<Pair<DetectedPerson, SocialPlatform>>,
+        people: List<DetectedPerson>,
         thumbPath: String?,
         showForeground: Boolean,
-        forceBubble: Boolean
+        multiMode: Boolean
     ) {
-        val total = targets.size
         val startMs = System.currentTimeMillis()
         val activeEngine = preferences.current().searchEngine
-        val tasks = targets.mapIndexed { idx, (person, destPlatform) ->
-            val src = sourcePlatform ?: destPlatform.opposite()
-            val query = SearchQueryBuilder.buildQuery(person.personName, src, destPlatform)
+        val firstPerson = people.first()
+
+        PipelineController.update {
+            it.copy(
+                extractedName = firstPerson.personName,
+                extractedSourceUsername = firstPerson.visibleUsername,
+                extractionConfidence = firstPerson.confidence,
+                completedStages = it.completedStages + PipelineStage.DETECTING_PLATFORM + PipelineStage.EXTRACTING_NAME,
+                stage = PipelineStage.IDENTIFYING_USERNAME,
+                multiProgressLabel = "Checking Wikidata & native pivots (${people.size})…"
+            )
+        }
+        PipelineNotificationHelper.showStep(
+            context = context,
+            activeStepIndex = 3,
+            title = "Checking Wikidata & Pivots",
+            detail = "Looking up ${people.joinToString { it.personName }.take(60)}…",
+            badgeText = "OSINT",
+            ongoing = true
+        )
+
+        // -------- PHASE 1: PRIMARY OSINT ENGINES (Tool 1 + Tool 2) --------
+        val primaryResolutions = people.map { person ->
+            scope.async(Dispatchers.IO) {
+                osintResolver.resolvePerson(
+                    person = person,
+                    sourcePlatform = sourcePlatform,
+                    multiMode = multiMode
+                )
+            }
+        }.awaitAll()
+
+        val allMatches = mutableListOf<MultiProfileMatch>()
+        val fallbackPeople = mutableListOf<DetectedPerson>()
+        var anyWikidata = false
+        var anyPivot = false
+
+        for (res in primaryResolutions) {
+            if (res.usedWikidata) anyWikidata = true
+            if (res.usedPivot) anyPivot = true
+            allMatches.addAll(res.matches)
+            if (res.needsFallbackSearch) {
+                fallbackPeople.add(res.person)
+            }
+        }
+
+        SafeLogger.i(
+            TAG,
+            "Primary OSINT finished in ${System.currentTimeMillis() - startMs} ms: " +
+                "matches=${allMatches.size}, wikidata=$anyWikidata, pivot=$anyPivot, " +
+                "fallbackNeeded=${fallbackPeople.size}/${people.size}"
+        )
+
+        var captchaHit = false
+        var usedFallbackSearch = false
+
+        // -------- PHASE 2: STRICT FALLBACK (Google/Brave + Global AI Call 2) --------
+        if (fallbackPeople.isNotEmpty()) {
+            usedFallbackSearch = true
+            val fallbackMatches = runFallbackWebSearch(
+                provider = provider,
+                sourcePlatform = sourcePlatform,
+                people = fallbackPeople,
+                activeEngine = activeEngine,
+                showForeground = showForeground,
+                onCaptcha = { captchaHit = true }
+            )
+            allMatches.addAll(fallbackMatches)
+        } else {
+            SafeLogger.i(TAG, "Skipping Brave/Google Search & AI Call 2 — Tool 1/Tool 2 satisfied all targets!")
+        }
+
+        // Preserve any handle directly visible on the active source screen (e.g. FB or IG)
+        if (sourcePlatform != null) {
+            people.distinctBy { it.personName.lowercase() }.forEach { person ->
+                val rawSourceUser = person.visibleUsername ?: return@forEach
+                val validated = UsernameValidator.validateAndBuild(rawSourceUser, sourcePlatform) ?: return@forEach
+                val alreadyExists = allMatches.any {
+                    it.personName.equals(person.personName, ignoreCase = true) &&
+                        it.destinationPlatform == sourcePlatform &&
+                        it.username.equals(validated.username, ignoreCase = true)
+                }
+                if (!alreadyExists) {
+                    val hasOther = allMatches.any {
+                        it.personName.equals(person.personName, ignoreCase = true) &&
+                            it.destinationPlatform == sourcePlatform
+                    }
+                    allMatches.add(
+                        MultiProfileMatch(
+                            personName = person.personName,
+                            destinationPlatform = sourcePlatform,
+                            username = validated.username,
+                            canonicalUrl = validated.canonicalUrl,
+                            confidence = 0.96,
+                            reason = "Visible on ${sourcePlatform.displayName} screen",
+                            isTopMatch = !hasOther,
+                            sourceTag = "Screen"
+                        )
+                    )
+                }
+            }
+        }
+
+        val matches = GlobalOsintResolver.normalizeAndDedupeMatches(allMatches)
+        val totalMs = System.currentTimeMillis() - startMs
+        val sourceSummary = buildList {
+            if (anyWikidata) add("Wikidata")
+            if (anyPivot) add("Username Pivot / Link-in-Bio")
+            if (usedFallbackSearch) add("${activeEngine.displayName} (Fallback)")
+        }.joinToString(" + ").ifBlank { "No sources matched" }
+
+        SafeLogger.i(TAG, "Global resolution complete: ${matches.size} matches in ${totalMs}ms via [$sourceSummary]")
+
+        if (matches.isEmpty()) {
+            val msg = if (captchaHit) {
+                "${activeEngine.displayName} verification was cancelled or did not complete. Retry to verify in the browser."
+            } else {
+                "No verified social profiles could be matched via Wikidata, pivots, or ${activeEngine.displayName}."
+            }
+            PipelineController.reportError(
+                if (captchaHit) "${activeEngine.shortName} verification required" else "No matches found",
+                msg,
+                "Try again once verified or capture a clearer screenshot."
+            )
+            PipelineNotificationHelper.showStep(context, 7, "No matches found", msg, "Done", ongoing = false, failed = true)
+            return
+        }
+
+        // Persist top matches (up to 3 platforms per person, preferring opposite swap platform first)
+        matches.groupBy { it.personName.lowercase() }.values.forEach { personMatches ->
+            val topPerPlatform = personMatches.filter { it.isTopMatch }
+            val ordered = if (sourcePlatform != null && sourcePlatform.isCoreSwapPlatform) {
+                topPerPlatform.sortedBy { if (it.destinationPlatform == sourcePlatform.opposite()) 0 else it.destinationPlatform.sortOrder }
+            } else {
+                topPerPlatform.sortedBy { it.destinationPlatform.sortOrder }
+            }
+            val personObj = people.firstOrNull { it.personName.equals(personMatches.first().personName, ignoreCase = true) }
+            ordered.take(3).forEach { top ->
+                recordHistorySafe(
+                    personName = top.personName,
+                    sourcePlatform = sourcePlatform,
+                    sourceUsername = personObj?.visibleUsername,
+                    destinationPlatform = top.destinationPlatform,
+                    customPlatformName = top.customPlatformName,
+                    destinationUsername = top.username,
+                    destinationUrl = top.canonicalUrl,
+                    provider = provider,
+                    extractionLevel = top.sourceTag ?: sourceSummary,
+                    confidence = top.confidence,
+                    outcome = IdentificationOutcome.SUCCESS,
+                    errorSummary = null,
+                    thumbnailPath = thumbPath
+                )
+            }
+        }
+
+        val preferredDest = sourcePlatform?.takeIf { it.isCoreSwapPlatform }?.opposite()
+        val oppositeTop = preferredDest?.let { dest ->
+            matches.firstOrNull { it.destinationPlatform == dest && it.isTopMatch }
+        }
+        val primaryMatch = oppositeTop
+            ?: matches.filter { it.isTopMatch }.maxByOrNull { it.confidence }
+            ?: matches.first()
+
+        PipelineController.update {
+            it.copy(
+                isRunning = false,
+                stage = PipelineStage.COMPLETED,
+                completedStages = buildSet {
+                    add(PipelineStage.CAPTURING_SCREEN)
+                    add(PipelineStage.DETECTING_PLATFORM)
+                    add(PipelineStage.EXTRACTING_NAME)
+                    if (usedFallbackSearch) {
+                        add(PipelineStage.OPENING_BRAVE_SEARCH)
+                        add(PipelineStage.LOADING_RESULTS)
+                        add(PipelineStage.SCRAPING_CONTENT)
+                        add(PipelineStage.SENDING_TO_AI)
+                    }
+                    add(PipelineStage.IDENTIFYING_USERNAME)
+                    add(PipelineStage.VALIDATING_DESTINATION)
+                    add(PipelineStage.OPENING_PROFILE)
+                },
+                searchEngine = activeEngine,
+                identifiedUsername = primaryMatch.username,
+                destinationPlatform = primaryMatch.destinationPlatform,
+                destinationUrl = primaryMatch.canonicalUrl,
+                identificationConfidence = primaryMatch.confidence,
+                identificationReason = primaryMatch.reason,
+                multiMatches = matches,
+                multiProgressLabel = null,
+                resolutionSummary = sourceSummary,
+                finishedAtMs = System.currentTimeMillis()
+            )
+        }
+
+        val singleSwapAutoOpen = sourcePlatform != null && sourcePlatform.isCoreSwapPlatform &&
+            !multiMode && oppositeTop != null
+
+        if (singleSwapAutoOpen) {
+            val target = UsernameValidator.validateAndBuild(
+                oppositeTop!!.username,
+                oppositeTop.destinationPlatform,
+                directUrl = oppositeTop.canonicalUrl
+            )
+            if (target != null) {
+                val customPkg = preferences.current().customPackageFor(oppositeTop.destinationPlatform)
+                ProfileLauncher.launch(context, target, customPackageName = customPkg)
+            }
+            // If extra worldwide profiles were also found, park the bubble minimized so user can browse them anytime!
+            if (matches.size > 1 && Settings.canDrawOverlays(context)) {
+                MultiResultsBubbleService.show(context, matches, startExpanded = false)
+            }
+        } else {
+            if (showForeground) openProcessingScreen()
+            if (Settings.canDrawOverlays(context)) {
+                MultiResultsBubbleService.show(context, matches, startExpanded = true)
+            } else if (!showForeground) {
+                openProcessingScreen()
+            }
+        }
+
+        val personCount = matches.map { it.personName.lowercase() }.distinct().size
+        val platformCount = matches.map { it.platformStorageKey() }.distinct().size
+        PipelineNotificationHelper.showStep(
+            context = context,
+            activeStepIndex = 7,
+            title = "Found $personCount ${if (personCount == 1) "person" else "people"} • $platformCount platforms",
+            detail = if (Settings.canDrawOverlays(context)) {
+                "Tap the bubble for all links ($sourceSummary)."
+            } else {
+                "Tap to view discovered social profiles ($sourceSummary)."
+            },
+            badgeText = "${matches.size} links",
+            ongoing = false,
+            allComplete = true
+        )
+    }
+
+    /**
+     * Runs ONE global multi-platform search query per person needing fallback (Google or Brave),
+     * then sends the scraped webpage data to AI Call 2 (`identifyAllSocialProfiles`) with a
+     * global system prompt extracting ALL platforms worldwide.
+     */
+    private suspend fun runFallbackWebSearch(
+        provider: AIProvider,
+        sourcePlatform: SocialPlatform?,
+        people: List<DetectedPerson>,
+        activeEngine: SearchEngine,
+        showForeground: Boolean,
+        onCaptcha: () -> Unit
+    ): List<MultiProfileMatch> {
+        val total = people.size
+        val tasks = people.mapIndexed { idx, person ->
+            val query = SearchQueryBuilder.buildAllSocialsQuery(person.personName, person.visibleUsername)
             BraveParallelScraper.BatchTask(
                 key = "$idx",
                 query = query,
                 searchUrl = SearchQueryBuilder.buildSearchUrl(query, activeEngine),
-                destinationPlatform = destPlatform
+                destinationPlatform = null
             )
         }
-        val targetByKey = targets.mapIndexed { idx, pair -> "$idx" to pair }.toMap()
+        val personByKey = people.mapIndexed { idx, p -> "$idx" to p }.toMap()
 
         PipelineController.update {
             it.copy(
@@ -421,41 +633,25 @@ class IdentificationPipeline(
                 searchQuery = tasks.firstOrNull()?.query,
                 searchUrl = tasks.firstOrNull()?.searchUrl,
                 completedStages = it.completedStages +
-                    PipelineStage.DETECTING_PLATFORM +
-                    PipelineStage.EXTRACTING_NAME +
                     (if (showForeground) emptySet() else setOf(PipelineStage.OPENING_BRAVE_SEARCH)),
-                multiProgressLabel = if (showForeground) {
-                    "Opening ${activeEngine.displayName} (0/$total)…"
-                } else {
-                    "Searching $total profiles in parallel…"
-                }
+                multiProgressLabel = "Fallback: searching $total via ${activeEngine.displayName}…"
             )
         }
         PipelineNotificationHelper.showStep(
             context = context,
-            activeStepIndex = 3,
-            title = if (showForeground) activeEngine.displayName else "Fast Multi-Search ($total)",
-            detail = if (showForeground) {
-                "Opening ${activeEngine.displayName} in foreground…"
-            } else {
-                "Scraping all ${activeEngine.displayName} pages in parallel…"
-            },
+            activeStepIndex = 4,
+            title = "Fallback • ${activeEngine.displayName}",
+            detail = "Wikidata/pivots incomplete — searching all platforms…",
             badgeText = "0 / $total",
             ongoing = true
         )
 
         val aiTasks = mutableListOf<Deferred<List<MultiProfileMatch>>>()
         var finishedCount = 0
-        var captchaHit = false
         val pendingCaptchaTasks = mutableListOf<BraveParallelScraper.BatchTask>()
 
-        fun enqueueAiForScrape(
-            task: BraveParallelScraper.BatchTask,
-            collection: com.shroud.crossprofile.core.model.SearchResultCollection
-        ) {
-            val pair = targetByKey[task.key] ?: return
-            val (person, destPlatform) = pair
-            val src = sourcePlatform ?: destPlatform.opposite()
+        fun enqueueGlobalAi(task: BraveParallelScraper.BatchTask, collection: SearchResultCollection) {
+            val person = personByKey[task.key] ?: return
             PipelineController.update {
                 it.copy(
                     stage = PipelineStage.SENDING_TO_AI,
@@ -468,176 +664,100 @@ class IdentificationPipeline(
                     searchUrl = task.searchUrl,
                     extractionDiagnostics = collection.diagnostics,
                     scrapedResultsCount = collection.results.size,
-                    multiProgressLabel = "Analyzing $finishedCount/$total: ${person.personName} (${destPlatform.shortName})"
+                    multiProgressLabel = "Fallback AI ($finishedCount/$total): ${person.personName}…"
                 )
             }
-            PipelineNotificationHelper.showStep(
-                context = context,
-                activeStepIndex = 5,
-                title = "Analyzing ($finishedCount/$total)",
-                detail = "${person.personName} → ${destPlatform.displayName}…",
-                badgeText = "$finishedCount / $total",
-                ongoing = true
-            )
-            // Launch AI Call 2 immediately while other WebViews finish scraping!
             aiTasks.add(
                 scope.async(Dispatchers.IO) {
-                    val idResult = runCatching {
+                    val globalResult = runCatching {
                         withTimeout(AI_CALL_TIMEOUT_MS) {
-                            provider.identifyDestinationUsername(
+                            provider.identifyAllSocialProfiles(
                                 personName = person.personName,
-                                sourcePlatform = src,
-                                destinationPlatform = destPlatform,
+                                sourcePlatform = sourcePlatform,
                                 scrapedSearchResults = collection
                             )
                         }
-                    }.getOrNull()
+                    }.getOrNull() ?: GlobalProfileIdentificationResult(
+                        personName = person.personName,
+                        sourcePlatform = sourcePlatform,
+                        candidates = emptyList(),
+                        isUncertain = true
+                    )
 
-                    val mergedCandidates = if (idResult != null) {
-                        JsonExtractionParser.mergeWithSupplementalCandidates(
-                            aiResult = idResult,
-                            collection = collection,
-                            destinationPlatform = destPlatform,
-                            maxCandidates = 6
-                        )
-                    } else {
-                        // Even if AI Call 2 timed out, recover genuine profile URLs scraped from search results
-                        val fallbackEmpty = com.shroud.crossprofile.core.model.ProfileIdentificationResult(
-                            personName = person.personName,
-                            sourcePlatform = src,
-                            destinationPlatform = destPlatform,
-                            destinationUsername = null,
-                            confidence = 0.0,
-                            isUncertain = true
-                        )
-                        JsonExtractionParser.mergeWithSupplementalCandidates(
-                            aiResult = fallbackEmpty,
-                            collection = collection,
-                            destinationPlatform = destPlatform,
-                            maxCandidates = 6
-                        )
-                    }
-
-                    val matchList = mergedCandidates.mapIndexedNotNull { idx, cand ->
-                        val validated = UsernameValidator.validateAndBuild(cand.username, destPlatform)
-                            ?: return@mapIndexedNotNull null
-                        MultiProfileMatch(
-                            personName = person.personName,
-                            destinationPlatform = destPlatform,
-                            username = validated.username,
-                            canonicalUrl = validated.canonicalUrl,
-                            confidence = cand.confidence,
-                            reason = cand.reason,
-                            isTopMatch = idx == 0 || cand.isHighConfidence
-                        )
-                    }
-
-                    // Persist the single highest-confidence match per (person, platform) in Room history
-                    matchList.firstOrNull()?.let { top ->
-                        recordHistorySafe(
-                            personName = person.personName,
-                            sourcePlatform = src,
-                            sourceUsername = person.visibleUsername,
-                            destinationPlatform = destPlatform,
-                            destinationUsername = top.username,
-                            destinationUrl = top.canonicalUrl,
-                            provider = provider,
-                            extractionLevel = collection.diagnostics.highestLevelSucceeded?.label,
-                            confidence = top.confidence,
-                            outcome = IdentificationOutcome.SUCCESS,
-                            errorSummary = null,
-                            thumbnailPath = thumbPath
-                        )
-                    }
-                    matchList
+                    JsonExtractionParser.mergeWithGlobalSupplementalCandidates(
+                        aiResult = globalResult,
+                        collection = collection,
+                        maxTotal = 24
+                    )
                 }
             )
         }
 
         if (showForeground) {
-            // Foreground pipeline mode: open the visible BraveSearchHostActivity directly for each
-            // query using the user's selected search engine (Google Search or Brave Search)!
             var userCancelled = false
             for ((idx, task) in tasks.withIndex()) {
                 if (userCancelled) break
                 val label = "${idx + 1}/$total"
-                PipelineController.update {
-                    it.copy(
-                        stage = PipelineStage.OPENING_BRAVE_SEARCH,
-                        searchEngine = activeEngine,
-                        searchQuery = task.query,
-                        searchUrl = task.searchUrl,
-                        multiProgressLabel = "Searching $label on ${activeEngine.displayName}…"
-                    )
-                }
                 val collection = runCatching {
                     executeForegroundSearch(task, label)
                 }.onFailure { err ->
                     if (err is CancellationException) throw err
-                    SafeLogger.w(TAG, "Foreground search failed for '${task.query}': ${err.message}")
+                    SafeLogger.w(TAG, "Foreground fallback search failed for '${task.query}': ${err.message}")
                     if (err is BraveSearchException && (
                             err.isCaptchaChallenge ||
                                 err.message.contains("cancelled", ignoreCase = true) ||
                                 err.message.contains("closed", ignoreCase = true)
                             )
                     ) {
-                        if (err.isCaptchaChallenge) captchaHit = true
+                        if (err.isCaptchaChallenge) onCaptcha()
                         userCancelled = true
                     }
                 }.getOrNull()
 
                 finishedCount++
-                if (collection != null) {
-                    enqueueAiForScrape(task, collection)
-                }
+                if (collection != null) enqueueGlobalAi(task, collection)
             }
         } else {
             BraveParallelScraper.scrapeBatch(context, tasks) { outcome ->
                 when (outcome) {
                     is BraveParallelScraper.TaskOutcome.Success -> {
                         finishedCount++
-                        enqueueAiForScrape(outcome.task, outcome.collection)
+                        enqueueGlobalAi(outcome.task, outcome.collection)
                     }
                     is BraveParallelScraper.TaskOutcome.Captcha -> {
-                        captchaHit = true
+                        onCaptcha()
                         pendingCaptchaTasks.add(outcome.task)
-                        SafeLogger.w(TAG, "Parallel scrape hit CAPTCHA on '${outcome.task.query}': ${outcome.reason}")
                     }
                     is BraveParallelScraper.TaskOutcome.Failed -> {
                         finishedCount++
-                        SafeLogger.w(TAG, "Parallel scrape failed on '${outcome.task.query}': ${outcome.reason}")
+                        SafeLogger.w(TAG, "Background fallback scrape failed on '${outcome.task.query}': ${outcome.reason}")
                     }
                 }
             }
 
-            // ALWAYS open the foreground search browser when ANY query hits bot/CAPTCHA verification
-            // (even if "Show full pipeline in foreground" is turned OFF). After the user verifies once,
-            // the browser scrapes that results page, closes immediately, and remaining queries retry
-            // silently in parallel in the background reusing the verified WebView cookie.
             var userCancelledVerification = false
             var guard = 0
             while (pendingCaptchaTasks.isNotEmpty() && !userCancelledVerification && guard < total) {
                 guard++
                 val verifyTask = pendingCaptchaTasks.removeAt(0)
-                val verifyPerson = targetByKey[verifyTask.key]?.first?.personName ?: verifyTask.query
+                val verifyPerson = personByKey[verifyTask.key]?.personName ?: verifyTask.query
                 PipelineNotificationHelper.showStep(
                     context = context,
-                    activeStepIndex = 3,
+                    activeStepIndex = 4,
                     title = "${activeEngine.shortName} verification needed",
                     detail = "Complete verification to continue \"$verifyPerson\"…",
                     badgeText = "Verify",
                     ongoing = true
                 )
-                val verifiedCollection = runCatching {
+                val verified = runCatching {
                     executeSearchForVerification(
                         query = verifyTask.query,
                         searchUrl = verifyTask.searchUrl,
-                        destinationPlatform = verifyTask.destinationPlatform,
+                        destinationPlatform = null,
                         engine = activeEngine
                     )
                 }.onFailure { err ->
                     if (err is CancellationException) throw err
-                    SafeLogger.w(TAG, "Foreground verification did not complete for '${verifyTask.query}': ${err.message}")
                     if (err is BraveSearchException && (
                             err.isCaptchaChallenge ||
                                 err.message.contains("cancelled", ignoreCase = true) ||
@@ -649,9 +769,7 @@ class IdentificationPipeline(
                 }.getOrNull()
 
                 finishedCount++
-                if (verifiedCollection != null) {
-                    enqueueAiForScrape(verifyTask, verifiedCollection)
-                }
+                if (verified != null) enqueueGlobalAi(verifyTask, verified)
 
                 if (pendingCaptchaTasks.isNotEmpty() && !userCancelledVerification) {
                     val retryBatch = pendingCaptchaTasks.toList()
@@ -660,15 +778,14 @@ class IdentificationPipeline(
                         when (outcome) {
                             is BraveParallelScraper.TaskOutcome.Success -> {
                                 finishedCount++
-                                enqueueAiForScrape(outcome.task, outcome.collection)
+                                enqueueGlobalAi(outcome.task, outcome.collection)
                             }
                             is BraveParallelScraper.TaskOutcome.Captcha -> {
-                                captchaHit = true
+                                onCaptcha()
                                 pendingCaptchaTasks.add(outcome.task)
                             }
                             is BraveParallelScraper.TaskOutcome.Failed -> {
                                 finishedCount++
-                                SafeLogger.w(TAG, "Retry scrape failed on '${outcome.task.query}': ${outcome.reason}")
                             }
                         }
                     }
@@ -676,136 +793,13 @@ class IdentificationPipeline(
             }
         }
 
-        PipelineController.update {
-            it.copy(
-                stage = PipelineStage.IDENTIFYING_USERNAME,
-                completedStages = it.completedStages + PipelineStage.SENDING_TO_AI
-            )
-        }
-
-        val scrapedMatches = aiTasks.awaitAll().flatten().toMutableList()
-
-        // Ensure a visible username directly seen on the source profile (e.g., Facebook screen)
-        // is always preserved cleanly if Brave didn't already include it for that platform.
-        if (sourcePlatform != null) {
-            targets.map { it.first }.distinctBy { it.personName.lowercase() }.forEach { person ->
-                val rawSourceUser = person.visibleUsername ?: return@forEach
-                val validated = UsernameValidator.validateAndBuild(rawSourceUser, sourcePlatform) ?: return@forEach
-                val alreadyExists = scrapedMatches.any {
-                    it.personName.equals(person.personName, ignoreCase = true) &&
-                        it.destinationPlatform == sourcePlatform &&
-                        it.username.equals(validated.username, ignoreCase = true)
-                }
-                if (!alreadyExists) {
-                    val hasOtherForPlatform = scrapedMatches.any {
-                        it.personName.equals(person.personName, ignoreCase = true) &&
-                            it.destinationPlatform == sourcePlatform
-                    }
-                    scrapedMatches.add(
-                        MultiProfileMatch(
-                            personName = person.personName,
-                            destinationPlatform = sourcePlatform,
-                            username = validated.username,
-                            canonicalUrl = validated.canonicalUrl,
-                            confidence = 0.96,
-                            reason = "Visible on ${sourcePlatform.displayName} screen",
-                            isTopMatch = !hasOtherForPlatform
-                        )
-                    )
-                }
-            }
-        }
-
-        // Normalize strictly: per (personName, destinationPlatform), keep top match first with EXACTLY one isTopMatch = true
-        val matches = scrapedMatches
-            .groupBy { it.personName.lowercase() to it.destinationPlatform }
-            .values
-            .flatMap { group ->
-                val deduped = group.distinctBy { it.username.lowercase() }
-                    .sortedWith(compareByDescending<MultiProfileMatch> { it.isTopMatch }.thenByDescending { it.confidence })
-                deduped.mapIndexed { idx, m -> m.copy(isTopMatch = idx == 0) }
-            }
-
-        SafeLogger.i(TAG, "Multi-detection finished: ${matches.size} matches in ${System.currentTimeMillis() - startMs} ms")
-
-        if (matches.isEmpty()) {
-            val msg = if (captchaHit) {
-                "${activeEngine.displayName} verification was cancelled or did not complete. Retry to verify in the browser."
-            } else {
-                "No verified Facebook or Instagram profiles could be matched for the detected names."
-            }
-            PipelineController.reportError(
-                if (captchaHit) "${activeEngine.shortName} verification required" else "No matches found",
-                msg,
-                "Try again once verified or capture a clearer screenshot."
-            )
-            PipelineNotificationHelper.showStep(context, 7, "No matches found", msg, "Done", ongoing = false, failed = true)
-            return
-        }
-
-        val primaryMatch = sourcePlatform?.opposite()?.let { preferredDest ->
-            matches.filter { it.destinationPlatform == preferredDest && it.isTopMatch }
-                .maxByOrNull { it.confidence }
-        } ?: matches.filter { it.isTopMatch }.maxByOrNull { it.confidence }
-            ?: matches.firstOrNull()
-
-        PipelineController.update {
-            it.copy(
-                isRunning = false,
-                stage = PipelineStage.COMPLETED,
-                completedStages = PipelineStage.entries.filter { s -> s.stepIndex in 1..10 }.toSet(),
-                searchEngine = activeEngine,
-                identifiedUsername = primaryMatch?.username,
-                destinationPlatform = primaryMatch?.destinationPlatform ?: it.destinationPlatform,
-                destinationUrl = primaryMatch?.canonicalUrl,
-                identificationConfidence = primaryMatch?.confidence,
-                identificationReason = primaryMatch?.reason,
-                multiMatches = matches,
-                multiProgressLabel = null,
-                finishedAtMs = System.currentTimeMillis()
-            )
-        }
-
-        if (!forceBubble && matches.size == 1) {
-            val only = matches.first()
-            val target = UsernameValidator.validateAndBuild(only.username, only.destinationPlatform)
-            if (target != null) {
-                val customPkg = preferences.current().customPackageFor(only.destinationPlatform)
-                ProfileLauncher.launch(context, target, customPackageName = customPkg)
-            }
-        } else {
-            if (showForeground) openProcessingScreen()
-            if (Settings.canDrawOverlays(context)) {
-                MultiResultsBubbleService.show(context, matches)
-            } else if (!showForeground) {
-                openProcessingScreen()
-            }
-        }
-
-        val personCount = matches.map { it.personName.lowercase() }.distinct().size
-        PipelineNotificationHelper.showStep(
-            context = context,
-            activeStepIndex = 7,
-            title = "Found $personCount ${if (personCount == 1) "person" else "people"}",
-            detail = if (Settings.canDrawOverlays(context)) {
-                "Tap the floating squircle bubble to open profiles."
-            } else {
-                "Tap to view discovered Facebook & Instagram links."
-            },
-            badgeText = "${matches.size} links",
-            ongoing = false,
-            allComplete = true
-        )
+        return aiTasks.awaitAll().flatten()
     }
 
-    /**
-     * Launches the visible [BraveSearchHostActivity] for foreground pipeline mode using the
-     * user's selected search engine (Google Search or Brave Search).
-     */
     private suspend fun executeForegroundSearch(
         task: BraveParallelScraper.BatchTask,
         progressLabel: String
-    ): com.shroud.crossprofile.core.model.SearchResultCollection {
+    ): SearchResultCollection {
         val engine = BravePageClassifier.detectSearchEngine(task.searchUrl)
         val searchRequest = BraveSearchSessionBridge.createRequest(
             query = task.query,
@@ -823,16 +817,12 @@ class IdentificationPipeline(
         return awaitSearchWithCaptchaGrace(searchRequest.deferred, engine)
     }
 
-    /**
-     * Always opens [BraveSearchHostActivity] directly in the foreground so the user can complete
-     * bot/CAPTCHA verification even when "Show full pipeline in foreground" is OFF.
-     */
     private suspend fun executeSearchForVerification(
         query: String,
         searchUrl: String,
-        destinationPlatform: SocialPlatform,
+        destinationPlatform: SocialPlatform?,
         engine: SearchEngine
-    ): com.shroud.crossprofile.core.model.SearchResultCollection {
+    ): SearchResultCollection {
         val searchRequest = BraveSearchSessionBridge.createRequest(
             query = query,
             searchUrl = searchUrl,
@@ -846,14 +836,10 @@ class IdentificationPipeline(
         return awaitSearchWithCaptchaGrace(searchRequest.deferred, engine)
     }
 
-    /**
-     * Awaits search results with a normal 45 s timeout that PAUSES while the user is
-     * actively solving a bot/CAPTCHA check in [BraveSearchHostActivity] (capped at 5 minutes).
-     */
     private suspend fun awaitSearchWithCaptchaGrace(
-        deferred: Deferred<com.shroud.crossprofile.core.model.SearchResultCollection>,
+        deferred: Deferred<SearchResultCollection>,
         engine: SearchEngine
-    ): com.shroud.crossprofile.core.model.SearchResultCollection {
+    ): SearchResultCollection {
         val startMs = System.currentTimeMillis()
         var nonCaptchaElapsedMs = 0L
         var lastTickMs = startMs
@@ -913,9 +899,10 @@ class IdentificationPipeline(
 
     private suspend fun recordHistorySafe(
         personName: String,
-        sourcePlatform: SocialPlatform,
+        sourcePlatform: SocialPlatform?,
         sourceUsername: String?,
         destinationPlatform: SocialPlatform,
+        customPlatformName: String? = null,
         destinationUsername: String?,
         destinationUrl: String?,
         provider: AIProvider,
@@ -925,12 +912,18 @@ class IdentificationPipeline(
         errorSummary: String?,
         thumbnailPath: String?
     ) {
+        val destKey = if (destinationPlatform == SocialPlatform.OTHER && !customPlatformName.isNullOrBlank()) {
+            "OTHER:$customPlatformName"
+        } else {
+            destinationPlatform.name
+        }
         runCatching {
             historyRepository.record(
                 personName = personName,
-                sourcePlatform = sourcePlatform,
+                sourcePlatform = sourcePlatform ?: SocialPlatform.OTHER,
                 sourceUsername = sourceUsername,
                 destinationPlatform = destinationPlatform,
+                destinationPlatformKey = destKey,
                 destinationUsername = destinationUsername,
                 destinationUrl = destinationUrl,
                 provider = provider.type,
@@ -954,7 +947,7 @@ class IdentificationPipeline(
 
     companion object {
         private const val TAG = "IdentificationPipeline"
-        private const val AI_CALL_TIMEOUT_MS = 30_000L
+        private const val AI_CALL_TIMEOUT_MS = 32_000L
         private const val SEARCH_TIMEOUT_MS = 45_000L
         private const val CAPTCHA_MAX_WAIT_MS = 5 * 60_000L
     }

@@ -9,7 +9,7 @@
 
 ## 1. Core Identification Architecture
 
-CrossProfile runs a two-stage AI workflow bridged by an embedded web search browser (**Google Search** or **Brave Search**):
+CrossProfile v1.1.0 runs an **OSINT-first** identification workflow that resolves official profiles across all major worldwide platforms via **Wikidata** and **native Kotlin username/link-in-bio pivots**, reserving embedded **Google Search** / **Brave Search** WebView scraping and global AI Call 2 strictly as a fallback:
 
 1. **Unified Triggers**: Quick Settings Tile (`CrossProfileTileService`), Floating Bubble (`FloatingBubbleService`), and manual screenshot picker (`HomeScreen`) all invoke `IdentificationPipeline`.
 2. **Automatic Platform Detection** (`SocialPlatformDetector`): Recognizes `com.facebook.katana`, `com.facebook.lite`, `com.instagram.android`, `com.instagram.lite`, and user-configured custom package overrides via `CrossProfileAccessibilityService` (`canRetrieveWindowContent="false"`) with `UsageStatsManager` fallback.
@@ -22,21 +22,14 @@ CrossProfile runs a two-stage AI workflow bridged by an embedded web search brow
    - **PP-OCRv3 Mobile** text line detector (`2.4 MB`, resident) + modular on-demand script recognizers, cleaned by `OnDeviceTextFilter`.
    - Quantized multilingual **NER** (`riidact/ner-multilingual` INT8 or `Xenova` DistilBERT NER fallback), loaded on demand, checked strictly for `PER` entities, and immediately closed to free RAM.
 5. **AI Call 1** (`AIProvider.extractProfileFromImage` / `extractProfilesFromImage`): Sends the screenshot to the selected provider (`GeminiProvider` or `DeepSeekProvider`) to extract the profile name (or up to 6 distinct people/public figures in Multi-Detection mode).
-6. **Embedded Search Browser (Google Search or Brave Search)**:
-   - **Foreground mode:** Sequentially opens the real search website inside visible `BraveSearchHostActivity` (updated dynamically via `activeRequestState` and `onNewIntent`).
-   - **Background mode:** Runs `BraveParallelScraper` with engine-aware concurrency and timeouts (Google: `2` tabs, `300ms` stagger, `24s` query timeout, `20s` readiness budget; Brave: `3` tabs, `150ms` stagger, `18s` query timeout, `15s` readiness budget).
-   - **No commercial Search APIs are used.**
-7. **Multi-Level Scraping & Fallback Hierarchy**:
-   - **Level 1**: Raw/hydrated HTML snapshot parsed with Jsoup (`BraveHtmlScraper`), including Google `/url?q=` unwrapping, modern Google `/goto?url=CAES...` card & citation pill synthesis, and JSON/URL-escaped script URL decoding.
-   - **Level 2**: Rendered DOM extraction via injected JavaScript (`BraveDomScripts`), using visible `innerText` and counting `/goto?url=` links, `#rso` headings, and SearchGuard loading state.
-   - **Level 3**: Full visible rendered page text extraction.
-   - **Level 4–5**: Viewport / multi-scroll screenshot fallback when DOM/HTML extraction is incomplete (narrowed on Google to avoid needless fallbacks when social matches are already present).
-   - **Level 6**: Honest verification detection (`BravePageClassifier`). Google's SearchGuard JS bootstrap stub (`<title>Google Search</title>` with near-empty visible text) is treated as `StillLoading` instead of a CAPTCHA. Real challenges/consent walls (`/sorry/`, `consent.google.`, `/captcha/slider`, visible Turnstile/hCaptcha/reCAPTCHA widgets) open the interactive WebView for direct user completion and are **never** bypassed.
-8. **AI Call 2** (`AIProvider.identifyDestinationUsername`): Sends collected results (and any fallback screenshots) to the **exact same provider and model instance** resolved at the start of the run, with engine-aware prompt hints and supplemental candidate merging via `JsonExtractionParser.mergeWithSupplementalCandidates()`.
-9. **Strict Validation, Launch & Floating Results**:
-   - `UsernameValidator` checks handle format, reserved paths, HTTPS scheme, allowed hostnames, and numeric FB `profile.php?id=` patterns.
-   - Single-profile FB/IG runs launch the native app via `ProfileLauncher` (with browser fallback and 1.5s `BackButtonGuard`).
-   - Multi-Detection runs or non-FB/IG triggers display `MultiResultsBubbleService` (dark-mode aware, edge-snapping squircle bubble listing both FB and IG matches with notification Dismiss action).
+6. **Primary Engine 1 — Wikidata Knowledge Graph** (`WikidataOsintClient`, CC0 1.0): Queries Wikidata (`wbsearchentities` + `wbgetentities`), filters disambiguation pages, and extracts official handles across 18 properties (`P2003`, `P2013`, `P11245`, `P2397`, `P7085`, `P2002`, `P11892`, `P2984`, `P6634`, `P4265`, `P5797`, `P3789`, `P12361`, `P2037`, `P3836`, `P1902`, `P345`, `P856`) plus English Wikipedia sitelinks.
+7. **Primary Engine 2 — Native Kotlin Username Pivot & Link-in-Bio Crawler** (`UsernamePivotClient`): Bounded-concurrency checks across Bluesky, GitHub, Reddit, YouTube, TikTok, Telegram, Twitch, Pinterest, and automatic Linktree expansion (MIT Maigret/Sherlock patterns), plus `rel="me"`, JSON-LD `sameAs`, and outbound social link extraction from official websites.
+8. **Strict Fallback Gate** (`GlobalOsintResolver.needsSearchFallback`): Google/Brave WebView scraping and AI Call 2 run **only** when Tool 1 + Tool 2 fail to find the opposite core platform (single FB⇄IG mode) or fewer than 2 distinct platforms (Multi-Detection / Any-Screen mode).
+9. **Fallback Search Browser & Global AI Call 2** (`BraveSearchHostActivity` / `BraveParallelScraper` -> `AIProvider.identifyAllSocialProfiles`): Uses `SearchQueryBuilder.buildAllSocialsQuery()` and sends scraped results to Gemini (`systemInstruction`) or DeepSeek (`role: "system"`) using the unified global system prompt extracting up to 20 profiles across all platforms (including custom `OTHER` sites).
+10. **Strict Validation, Tracking Cleanup, Launch & Dynamic Bubble**:
+    - `UrlSanitizer` strips tracking parameters (`fbclid`, `igsh`, `utm_*`, etc.) while keeping essential IDs (`profile.php?id=`).
+    - `UsernameValidator` enforces strict allowlists/regex rules across all 19 `SocialPlatform` types and blocks local/private/unsafe URLs.
+    - Single FB/IG mode auto-opens the opposite app (with 1.5s `BackButtonGuard`) and parks `MultiResultsBubbleService` minimized when extra worldwide platforms are also found; Multi-Detection / Any-Screen mode opens the full dynamic bubble immediately.
 10. **Local Room History (v2)** (`CrossProfileDatabase` + `HistoryRepository`):
     - Stores metadata plus legible compressed local screenshots (`<= 1080px` in `filesDir/history_thumbs/`, decoded asynchronously with power-of-2 downsampling via `ImageUtils.decodeSampledBitmap`).
     - Supports live search, reference-safe single delete (`countByThumbnailPath`), clear-all, full-screen **Search Details** dialog, and a zoomable full-screen screenshot viewer (opened only by tapping the preview inside an opened detail card).
@@ -56,7 +49,7 @@ Both providers share a single configured `OkHttpClient` from `AIProviderManager`
 
 ## 3. Unit Test Coverage (`CrossProfileUnitTest.kt`)
 
-All **27 JVM unit tests** run via `./gradlew :app:testDebugUnitTest`:
+All **33 JVM unit tests** run via `./gradlew :app:testDebugUnitTest`:
 
 - **`UsernameValidator`:** Valid Instagram & Facebook handles, numeric `profile.php?id=` / `/people/` URLs, reserved paths, unsafe schemes, cross-domain rejection.
 - **`SearchQueryBuilder`:** Query generation and real `search.brave.com` / `www.google.com` URLs (confirming no commercial search API endpoints).

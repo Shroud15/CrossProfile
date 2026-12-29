@@ -10,8 +10,8 @@ import com.shroud.crossprofile.core.util.UsernameValidator
 import com.shroud.crossprofile.core.util.ValidatedProfileTarget
 
 /**
- * Safely launches validated Facebook & Instagram HTTPS profile links.
- * Prefers the installed native app (including Lite fallback), then falls back to the default browser.
+ * Safely launches validated HTTPS social profile links across all supported platforms.
+ * Prefers the installed native app (custom override or package list), then falls back to browser.
  */
 object ProfileLauncher {
 

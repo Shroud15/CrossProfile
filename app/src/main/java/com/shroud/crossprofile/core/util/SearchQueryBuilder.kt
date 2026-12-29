@@ -34,6 +34,30 @@ object SearchQueryBuilder {
     }
 
     /**
+     * Builds the global multi-platform fallback search query used strictly when Wikidata and
+     * native username/link-in-bio pivots do not yield sufficient results.
+     */
+    fun buildAllSocialsQuery(
+        personName: String,
+        visibleUsername: String? = null
+    ): String {
+        val sanitized = personName
+            .replace(Regex("[\\r\\n\\t]+"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(90)
+        val cleanHandle = visibleUsername
+            ?.trim()
+            ?.removePrefix("@")
+            ?.takeIf { it.length in 3..28 && !sanitized.contains(it, ignoreCase = true) }
+        return if (cleanHandle != null) {
+            "$sanitized $cleanHandle official Instagram Facebook YouTube TikTok X social profiles"
+        } else {
+            "$sanitized official Instagram Facebook YouTube TikTok X social profiles"
+        }
+    }
+
+    /**
      * Builds the real web search URL for the selected [SearchEngine].
      */
     fun buildSearchUrl(query: String, engine: SearchEngine = SearchEngine.BRAVE): String {

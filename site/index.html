@@ -39,7 +39,7 @@
     "description": "Free, open-source, no-root Android app that automatically jumps between Facebook and Instagram in one tap (Multi-Detection off), or spots up to 6 people and celebrities on any app, video, or photo and shows matching Facebook & Instagram usernames in a confidence-ranked floating bubble.",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": "Android 9.0+",
-    "softwareVersion": "1.0.0",
+    "softwareVersion": "1.1.0",
     "url": "https://shroud15.github.io/CrossProfile/",
     "downloadUrl": "https://github.com/Shroud15/CrossProfile/releases/latest",
     "codeRepository": "https://github.com/Shroud15/CrossProfile",
@@ -60,7 +60,8 @@
       "Automatic Facebook and Instagram redirect in one tap when Multi-Detection is off (FB, FB Lite, IG, IG Lite)",
       "Universal any-screen people and celebrity recognition without opening Facebook or Instagram",
       "Multi-Detection mode identifying up to 6 distinct people or celebrities in a single screen",
-      "Confidence-ranked floating results bubble listing Facebook and Instagram handles from highest to lowest confidence",
+      "Multi-platform profile discovery across Instagram, Facebook, YouTube, TikTok, X, Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia & websites",
+      "Confidence-ranked floating results bubble listing handles across all platforms from highest to lowest confidence",
       "Quick Settings Tile, draggable Floating Bubble, and saved photo picker",
       "Local History with full-screen Search Details and pinch-to-zoom screenshot viewer",
       "Zero trackers, no root required, no developer subscription (BYOK encrypted on-device)"
@@ -79,7 +80,7 @@
         "name": "Can I use CrossProfile outside Facebook and Instagram to find who is in a photo or video?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. You can be on YouTube, Chrome, X, Reddit, a photo gallery, or any other app on your phone. Tap the floating bubble or top Quick Settings tile directly there to identify people or celebrities on screen—even without their names written in text—and see their matching Facebook and Instagram handles in a floating bubble, ranked from highest to lowest confidence."
+          "text": "Yes. You can be on YouTube, Chrome, X, Reddit, a photo gallery, or any other app on your phone. Tap the floating bubble or top Quick Settings tile directly there to identify people or celebrities on screen—even without their names written in text—and see their matching handles across Instagram, Facebook, YouTube, TikTok, X, Threads, LinkedIn, and more in a floating bubble, ranked from highest to lowest confidence."
         }
       },
       {
@@ -721,7 +722,7 @@
       <div class="cta-row">
         <a class="btn btn-primary" href="https://github.com/Shroud15/CrossProfile/releases/latest">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>Download APK (v1.0.0)</span>
+          <span>Download APK (v1.1.0)</span>
         </a>
         <a class="btn btn-teal" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Shroud15/CrossProfile">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
@@ -768,7 +769,7 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           </div>
           <h3>Confidence-Ranked Results Bubble</h3>
-          <p>Shows discovered Facebook &amp; Instagram handles right over your screen in a dismissible floating bubble, ordered from highest-confidence best match down to lower-confidence profiles.</p>
+          <p>Shows discovered handles across Instagram, Facebook, YouTube, TikTok, X, Threads, LinkedIn &amp; more right over your screen, ordered highest to lowest confidence.</p>
         </div>
         <div class="card">
           <div class="card-icon" aria-hidden="true">
@@ -830,7 +831,7 @@
         </div>
         <code class="fingerprint" id="sha-fingerprint">18:F0:F7:15:48:87:CB:F6:F7:6A:62:F7:E2:EA:E8:13:77:64:5E:4C:C1:C6:06:57:95:8C:54:BE:F3:AB:59:66</code>
         <pre><code>sha256sum -c SHA256SUMS.txt
-apksigner verify --print-certs CrossProfile-v1.0.0-release.apk</code></pre>
+apksigner verify --print-certs CrossProfile-v1.1.0-release.apk</code></pre>
       </div>
     </section>
 
@@ -840,7 +841,7 @@ apksigner verify --print-certs CrossProfile-v1.0.0-release.apk</code></pre>
       <div class="faq-list">
         <details>
           <summary><span>Can I use CrossProfile outside Facebook and Instagram to find who is in a photo or video?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
-          <p>Yes. You can be on YouTube, Chrome, X, Reddit, a photo gallery, or any other app on your phone. Tap the floating bubble or top Quick Settings tile directly there to identify people or celebrities on screen—even without their names written in text—and see their matching Facebook and Instagram handles in a floating bubble, ranked from highest to lowest confidence.</p>
+          <p>Yes. You can be on YouTube, Chrome, X, Reddit, a photo gallery, or any other app on your phone. Tap the floating bubble or top Quick Settings tile directly there to identify people or celebrities on screen—even without their names written in text—and see their matching handles across Instagram, Facebook, YouTube, TikTok, X, Threads, LinkedIn, and more in a floating bubble, ranked from highest to lowest confidence.</p>
         </details>
         <details>
           <summary><span>Does it automatically open Instagram from Facebook (and Facebook from Instagram)?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
@@ -876,7 +877,8 @@ apksigner verify --print-certs CrossProfile-v1.0.0-release.apk</code></pre>
         <a href="https://github.com/Shroud15/CrossProfile/blob/main/ARCHITECTURE_AND_TESTING.md">Architecture</a>
       </div>
       <p><strong>CrossProfile</strong> · Built by <a href="https://github.com/Shroud15">Shroud15</a></p>
-      <p>Independent project — not affiliated with Meta (Facebook/Instagram), Google, Brave Software, or DeepSeek.</p>
+      <p>Credits: Wikidata (CC0 1.0) · Maigret &amp; Sherlock patterns (MIT) · ClearURLs rules · OpenCV Zoo YuNet · PaddleOCR · ONNX Runtime · OkHttp · Jsoup</p>
+      <p>Independent project — not affiliated with Meta (Facebook/Instagram), Google, ByteDance (TikTok), X Corp, Brave Software, or DeepSeek.</p>
     </div>
   </footer>
 

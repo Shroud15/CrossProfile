@@ -3,6 +3,7 @@ package com.shroud.crossprofile.ai
 import android.util.Base64
 import com.shroud.crossprofile.core.model.AIProviderException
 import com.shroud.crossprofile.core.model.AIProviderType
+import com.shroud.crossprofile.core.model.GlobalProfileIdentificationResult
 import com.shroud.crossprofile.core.model.MultiProfileExtractionResult
 import com.shroud.crossprofile.core.model.ProfileExtractionResult
 import com.shroud.crossprofile.core.model.ProfileIdentificationResult
@@ -137,6 +138,44 @@ class DeepSeekProvider(
         }
     }
 
+    override suspend fun identifyAllSocialProfiles(
+        personName: String,
+        sourcePlatform: SocialPlatform?,
+        scrapedSearchResults: SearchResultCollection
+    ): GlobalProfileIdentificationResult = withContext(Dispatchers.IO) {
+        ensureVisionSupported()
+        val systemPrompt = JsonExtractionParser.buildGlobalSecondStageSystemPrompt()
+        val userPrompt = JsonExtractionParser.buildGlobalSecondStageUserPrompt(
+            personName = personName,
+            sourcePlatform = sourcePlatform,
+            scrapedContext = scrapedSearchResults.toPromptContext(),
+            hasAttachedScreenshots = scrapedSearchResults.pageScreenshots.isNotEmpty(),
+            searchEngine = scrapedSearchResults.searchEngine
+        )
+        val payload = buildChatCompletionsPayload(
+            prompt = userPrompt,
+            images = scrapedSearchResults.pageScreenshots.take(4),
+            systemPrompt = systemPrompt
+        )
+        val text = executeChatCompletions(payload)
+        try {
+            JsonExtractionParser.parseGlobalSecondStage(
+                rawText = text,
+                personName = personName,
+                sourcePlatform = sourcePlatform,
+                modelUsed = modelId
+            )
+        } catch (e: Exception) {
+            throw AIProviderException(
+                provider = type,
+                code = "PARSE_ERROR",
+                message = "DeepSeek returned an unexpected format while extracting global social profiles.",
+                recoverableHint = "Retry the search or verify DeepSeek API availability.",
+                cause = e
+            )
+        }
+    }
+
     override suspend fun testConnection(probeImage: ByteArray): ProviderTestResult = withContext(Dispatchers.IO) {
         val start = System.currentTimeMillis()
         if (!supportsVision) {
@@ -186,15 +225,25 @@ class DeepSeekProvider(
         }
     }
 
-    private fun buildChatCompletionsPayload(prompt: String, images: List<ByteArray>): String {
+    private fun buildChatCompletionsPayload(
+        prompt: String,
+        images: List<ByteArray>,
+        systemPrompt: String? = null
+    ): String {
         val body = buildJsonObject {
             put("model", modelId.trim())
             put("temperature", 0.1)
-            put("max_tokens", 2048)
+            put("max_tokens", 3072)
             putJsonObject("response_format") {
                 put("type", "json_object")
             }
             putJsonArray("messages") {
+                if (!systemPrompt.isNullOrBlank()) {
+                    addJsonObject {
+                        put("role", "system")
+                        put("content", systemPrompt)
+                    }
+                }
                 addJsonObject {
                     put("role", "user")
                     putJsonArray("content") {

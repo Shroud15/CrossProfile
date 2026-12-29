@@ -146,7 +146,7 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "Bidirectional Facebook ⇄ Instagram finder",
+                    text = "Cross-platform social profile & celebrity finder",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -223,14 +223,14 @@ fun HomeScreen(
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "One tap. Two-stage AI.\nLive ${prefs.searchEngine.displayName}.",
+                                text = "One tap. Wikidata & Pivots.\nFallback: ${prefs.searchEngine.displayName}.",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "Auto-detects FB or IG, reads the screenshot, searches ${prefs.searchEngine.displayName} in-app, and opens matching accounts.",
+                                text = "Finds official FB, IG, YouTube, TikTok, X & more via Wikidata & native pivots first — falling back to ${prefs.searchEngine.displayName} only when needed.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
                             )
@@ -400,11 +400,11 @@ fun HomeScreen(
                 RecentHistoryCard(
                     entry = entry,
                     onOpen = {
-                        val destPlatform = SocialPlatform.fromString(entry.destinationPlatform)
+                        val (destPlatform, _) = SocialPlatform.parseStorageKey(entry.destinationPlatform)
                         val url = entry.destinationUrl
                         val username = entry.destinationUsername
-                        if (destPlatform != null && !url.isNullOrBlank() && !username.isNullOrBlank()) {
-                            UsernameValidator.validateAndBuild(username, destPlatform)?.let { target ->
+                        if (!url.isNullOrBlank() || !username.isNullOrBlank()) {
+                            UsernameValidator.validateAndBuild(username, destPlatform, directUrl = url)?.let { target ->
                                 ProfileLauncher.launch(context, target, customPackageName = prefs.customPackageFor(destPlatform))
                             }
                         }
@@ -422,8 +422,10 @@ private fun RecentHistoryCard(
     entry: IdentificationEntity,
     onOpen: () -> Unit
 ) {
-    val srcShort = SocialPlatform.fromString(entry.sourcePlatform)?.shortName ?: entry.sourcePlatform
-    val dstShort = SocialPlatform.fromString(entry.destinationPlatform)?.shortName ?: entry.destinationPlatform
+    val (srcP, srcC) = SocialPlatform.parseStorageKey(entry.sourcePlatform)
+    val (dstP, dstC) = SocialPlatform.parseStorageKey(entry.destinationPlatform)
+    val srcShort = srcC?.take(4)?.uppercase() ?: srcP.shortName
+    val dstShort = dstC?.take(4)?.uppercase() ?: dstP.shortName
     val outcome = runCatching { IdentificationOutcome.valueOf(entry.outcome) }.getOrNull()
     val dateFormatter = remember { SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()) }
     val timeStr = remember(entry.timestampMs, dateFormatter) { dateFormatter.format(Date(entry.timestampMs)) }

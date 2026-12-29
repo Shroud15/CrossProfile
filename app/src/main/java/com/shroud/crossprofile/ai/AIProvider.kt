@@ -1,6 +1,7 @@
 package com.shroud.crossprofile.ai
 
 import com.shroud.crossprofile.core.model.AIProviderType
+import com.shroud.crossprofile.core.model.GlobalProfileIdentificationResult
 import com.shroud.crossprofile.core.model.MultiProfileExtractionResult
 import com.shroud.crossprofile.core.model.ProfileExtractionResult
 import com.shroud.crossprofile.core.model.ProfileIdentificationResult
@@ -37,6 +38,16 @@ interface AIProvider {
         destinationPlatform: SocialPlatform,
         scrapedSearchResults: SearchResultCollection
     ): ProfileIdentificationResult
+
+    /**
+     * Global fallback second stage: analyzes scraped Google/Brave Search results using a true
+     * system prompt to extract ALL verified social handles across ALL platforms worldwide.
+     */
+    suspend fun identifyAllSocialProfiles(
+        personName: String,
+        sourcePlatform: SocialPlatform?,
+        scrapedSearchResults: SearchResultCollection
+    ): GlobalProfileIdentificationResult
 
     suspend fun testConnection(probeImage: ByteArray): ProviderTestResult
 }

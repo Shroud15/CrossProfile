@@ -172,17 +172,16 @@ jobs:
           DBG_MB=$(awk "BEGIN {printf \"%.2f\", $(stat -c%s "release-out/${DBG_NAME}")/1048576}")
 
           cat > release-notes.md <<EOF
-          ## CrossProfile ${TAG} — Public Release
+          ## CrossProfile ${TAG} — Worldwide OSINT-First Release
 
-          Open-source, **no-root Android app (APK)** to find someone's matching **Facebook ⇄ Instagram** profile in one tap — powered by BYOK **Google Gemini** or **DeepSeek** AI vision and live **Google Search / Brave Search** WebView scraping.
+          Open-source, **no-root Android app (APK)** to jump **Facebook ⇄ Instagram** in one tap — or recognize up to 6 people & celebrities on **any screen** and discover matching handles across **Instagram, Facebook, YouTube, TikTok, X, Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia, official websites, and more**.
 
           ### Highlights in ${TAG}
-          - **Bidirectional FB ⇄ IG Lookup:** Supports Facebook, FB Lite, Instagram, IG Lite, and custom package names.
-          - **Google Search & Brave Search WebView:** Foreground and background modes with modern Google \`/goto?url=\` card & citation parsing, SearchGuard loading detection, and honest interactive verification hand-off (zero CAPTCHA bypass).
-          - **Multi-Detection & Floating Results Bubble:** Detects up to 6 people per capture and surfaces both FB and IG links in a dark-mode-aware squircle bubble.
-          - **Popup-Free Direct Capture:** Uses Android 11+ \`AccessibilityService.takeScreenshot()\` with MediaProjection fallback on Android 9–10 and a 1.5s Back-button guard.
-          - **Local History & Full-Screen Screenshot Viewer:** Searchable Room v2 history with full-screen Search Details cards, crisp saved screenshots (≤ 1080px), and a pinch/double-tap zoom viewer.
-          - **Optional On-Device ONNX Screening:** YuNet face → YOLO11n (YOLOv8n fallback) → PP-OCRv3 mobile (\`2.4 MB\`) → quantized multilingual NER.
+          - **OSINT-First Primary Resolution (Zero CAPTCHAs):** Uses **Wikidata Knowledge Graph (CC0 1.0)** and **native Kotlin Username Pivots + Link-in-Bio / \`rel="me"\` crawling** (MIT Maigret/Sherlock patterns) first before touching any search engine.
+          - **Strict Fallback Search + Global AI Prompts:** Embedded **Google Search / Brave Search** WebView scraping runs **only** when Wikidata and pivots fall short, paired with unified global Stage-2 system prompts (\`systemInstruction\` / \`role: "system"\`) extracting up to 20 profiles across all platforms worldwide.
+          - **Dynamic Multi-Platform Floating Bubble:** Displays every discovered platform with signature dark/light accent colors, source attribution (\`Wikidata\`, \`Username Pivot\`, \`Link-in-Bio\`, \`Google Search\`, \`Brave Search\`), and top-match ranking.
+          - **Clean URLs & Expanded App Links:** Strips tracking parameters (\`fbclid\`, \`igsh\`, \`utm_*\`, etc.) while keeping essential IDs (\`profile.php?id=\`), and launches native apps directly across global platforms.
+          - **Open-Source Credits:** Added clear bottom-left attribution in Settings and full data-source credits in About & \`THIRD_PARTY_NOTICES.md\`.
           - **Production Signed Clean FOSS Build:** Dedicated 4,096-bit RSA release signing with stripped Play \`DEPENDENCY_INFO_BLOCK\` and published \`SHA256SUMS.txt\`.
 
           ### Downloads (Android 9.0–16+ · No Root Required)
@@ -200,13 +199,13 @@ jobs:
 
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" "release-out/${REL_NAME}" "release-out/${DBG_NAME}" "release-out/SHA256SUMS.txt" --clobber
-            gh release edit "${TAG}" --title "CrossProfile ${TAG} — Open-Source Facebook ⇄ Instagram Finder" --notes-file release-notes.md
+            gh release edit "${TAG}" --title "CrossProfile ${TAG} — Worldwide Social Profile & Celebrity Finder" --notes-file release-notes.md
           else
             gh release create "${TAG}" \
               "release-out/${REL_NAME}" \
               "release-out/${DBG_NAME}" \
               "release-out/SHA256SUMS.txt" \
-              --title "CrossProfile ${TAG} — Open-Source Facebook ⇄ Instagram Finder" \
+              --title "CrossProfile ${TAG} — Worldwide Social Profile & Celebrity Finder" \
               --notes-file release-notes.md
           fi
 

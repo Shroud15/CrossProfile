@@ -52,7 +52,7 @@ object BraveHtmlScraper {
 
     fun parse(
         html: String,
-        destinationPlatform: SocialPlatform,
+        destinationPlatform: SocialPlatform?,
         searchEngine: SearchEngine = SearchEngine.BRAVE
     ): RawHtmlParseResult {
         if (html.isBlank()) {
@@ -119,12 +119,20 @@ object BraveHtmlScraper {
                     .joinToString(" • ")
                     .take(800)
 
-                val synthUrl = BravePageClassifier.synthesizeSocialUrlFromCardText(
-                    title = heading,
-                    sourceHeader = sourceHeader,
-                    snippet = snippetText,
-                    destinationPlatform = destinationPlatform
-                )
+                val synthUrl = if (destinationPlatform != null) {
+                    BravePageClassifier.synthesizeSocialUrlFromCardText(
+                        title = heading,
+                        sourceHeader = sourceHeader,
+                        snippet = snippetText,
+                        destinationPlatform = destinationPlatform
+                    )
+                } else {
+                    BravePageClassifier.synthesizeAnySocialUrlFromCardText(
+                        title = heading,
+                        sourceHeader = sourceHeader,
+                        snippet = snippetText
+                    )
+                }
                 if (synthUrl != null) {
                     val key = normalizeUrlKey(synthUrl)
                     if (seenOutbound.add(key)) {
@@ -151,8 +159,12 @@ object BraveHtmlScraper {
                         }
                         val key = normalizeUrlKey(absGoto.substringBefore('&'))
                         if (key.isNotBlank() && seenUrls.add(key)) {
-                            val mentionsTarget = "$sourceHeader $heading"
-                                .contains(destinationPlatform.displayName, ignoreCase = true)
+                            val mentionsTarget = if (destinationPlatform != null) {
+                                "$sourceHeader $heading".contains(destinationPlatform.displayName, ignoreCase = true)
+                            } else {
+                                val lh = "$sourceHeader $heading".lowercase()
+                                GLOBAL_SOCIAL_KEYWORDS.any { lh.contains(it) }
+                            }
                             results.add(
                                 SearchResultItem(
                                     position = results.size + 1,
@@ -171,12 +183,20 @@ object BraveHtmlScraper {
             // Citation pills: <a href="/goto?url=..." aria-label="Instagram · taylorswift">
             doc.select("a[href^=/goto?url=][aria-label], a[href*=/goto?url=][aria-label]").forEach { a ->
                 val aria = a.attr("aria-label").replace('\u00A0', ' ').trim()
-                val synthUrl = BravePageClassifier.synthesizeSocialUrlFromCardText(
-                    title = aria,
-                    sourceHeader = aria,
-                    snippet = "",
-                    destinationPlatform = destinationPlatform
-                ) ?: return@forEach
+                val synthUrl = (if (destinationPlatform != null) {
+                    BravePageClassifier.synthesizeSocialUrlFromCardText(
+                        title = aria,
+                        sourceHeader = aria,
+                        snippet = "",
+                        destinationPlatform = destinationPlatform
+                    )
+                } else {
+                    BravePageClassifier.synthesizeAnySocialUrlFromCardText(
+                        title = aria,
+                        sourceHeader = aria,
+                        snippet = ""
+                    )
+                }) ?: return@forEach
                 val key = normalizeUrlKey(synthUrl)
                 if (seenOutbound.add(key)) {
                     outboundLines.add("${aria.take(120)} -> $synthUrl")
@@ -262,6 +282,8 @@ object BraveHtmlScraper {
         val targetRegex = when (destinationPlatform) {
             SocialPlatform.INSTAGRAM -> Regex("https?://(?:www\\.|m\\.)?instagram\\.com/[A-Za-z0-9._\\-/%?=&]+", RegexOption.IGNORE_CASE)
             SocialPlatform.FACEBOOK -> Regex("https?://(?:www\\.|m\\.)?facebook\\.com/[A-Za-z0-9._\\-/%?=&]+", RegexOption.IGNORE_CASE)
+            null -> Regex("https?://(?:www\\.|m\\.|mobile\\.|old\\.|open\\.|en\\.)?(?:instagram\\.com|facebook\\.com|youtube\\.com|tiktok\\.com|x\\.com|twitter\\.com|threads\\.net|threads\\.com|snapchat\\.com|linkedin\\.com|reddit\\.com|twitch\\.tv|t\\.me|bsky\\.app|github\\.com|pinterest\\.com|spotify\\.com|imdb\\.com|linktr\\.ee|beacons\\.ai|wikipedia\\.org)/[A-Za-z0-9._\\-/%?=&@]+", RegexOption.IGNORE_CASE)
+            else -> Regex("https?://(?:www\\.|m\\.)?instagram\\.com/[A-Za-z0-9._\\-/%?=&]+", RegexOption.IGNORE_CASE)
         }
         targetRegex.findAll(decodedHtml)
             .map { it.value.trimEnd('\\', '"', '\'', ')', ',', ';', '>') }
@@ -341,10 +363,16 @@ object BraveHtmlScraper {
             .replace(Regex("%26", RegexOption.IGNORE_CASE), "&")
     }
 
+    private val GLOBAL_SOCIAL_KEYWORDS = listOf(
+        "instagram", "facebook", "youtube", "tiktok", "twitter", "x.com", "threads",
+        "snapchat", "linkedin", "reddit", "twitch", "telegram", "bluesky", "github",
+        "pinterest", "spotify", "imdb", "wikipedia", "linktr"
+    )
+
     private fun extractFromContainer(
         container: Element,
         position: Int,
-        destinationPlatform: SocialPlatform,
+        destinationPlatform: SocialPlatform?,
         searchEngine: SearchEngine
     ): SearchResultItem? {
         val anchor = container.select("a[href], a[data-surl], a[data-href], a[data-rw]").firstOrNull { a ->

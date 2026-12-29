@@ -90,8 +90,9 @@ class MultiResultsBubbleService : Service() {
 
         removeAllViews()
         showMinimizedBubble(matches)
-        // Open expanded right away so user sees the discovered profiles immediately
-        showExpandedPopup(matches)
+        if (intent?.getBooleanExtra(EXTRA_START_EXPANDED, true) != false) {
+            showExpandedPopup(matches)
+        }
         return START_NOT_STICKY
     }
 
@@ -261,9 +262,9 @@ class MultiResultsBubbleService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val title = TextView(this).apply {
-            text = "Found Profiles (${grouped.size})"
+            text = "Found Profiles (${grouped.size}) • ${matches.size} links"
             setTextColor(onSurface)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.DEFAULT_BOLD
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -339,16 +340,28 @@ class MultiResultsBubbleService : Service() {
             }
             rowCard.addView(nameView)
 
-            // Always show BOTH Instagram and Facebook sections clearly for every person
-            listOf(SocialPlatform.INSTAGRAM, SocialPlatform.FACEBOOK).forEach { platform ->
-                val isIg = platform == SocialPlatform.INSTAGRAM
-                val platformMatches = personMatches
-                    .filter { it.destinationPlatform == platform }
-                    .sortedWith(compareByDescending<MultiProfileMatch> { it.isTopMatch }.thenByDescending { it.confidence })
+            // Render ALL discovered platforms dynamically (IG, FB, YT, TikTok, X, Threads, LinkedIn, etc. + OTHER)
+            val platformGroups = personMatches
+                .groupBy { it.platformStorageKey() }
+                .values
+                .sortedWith(
+                    compareBy<List<MultiProfileMatch>> { it.first().destinationPlatform.sortOrder }
+                        .thenBy { it.first().platformDisplayLabel() }
+                )
+
+            platformGroups.forEach { rawGroup ->
+                val sample = rawGroup.first()
+                val platform = sample.destinationPlatform
+                val accentColor = Color.parseColor(if (isDark) platform.accentHexDark else platform.accentHexLight)
+                val topBgColor = Color.parseColor(if (isDark) platform.topBgHexDark else platform.topBgHexLight)
+                val topTextColor = if (isDark) Color.WHITE else Color.parseColor("#1B1B21")
+                val platformMatches = rawGroup.sortedWith(
+                    compareByDescending<MultiProfileMatch> { it.isTopMatch }.thenByDescending { it.confidence }
+                )
 
                 val sectionHeader = TextView(this).apply {
-                    text = platform.displayName
-                    setTextColor(if (isIg) igHeader else fbHeader)
+                    text = "${sample.platformDisplayLabel()} (${platformMatches.size})"
+                    setTextColor(accentColor)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                     typeface = Typeface.DEFAULT_BOLD
                     val lp = LinearLayout.LayoutParams(
@@ -359,97 +372,95 @@ class MultiResultsBubbleService : Service() {
                 }
                 rowCard.addView(sectionHeader)
 
-                if (platformMatches.isEmpty()) {
-                    val emptyNote = TextView(this).apply {
-                        text = "No ${platform.displayName} matches found"
-                        setTextColor(mutedText)
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                    }
-                    rowCard.addView(emptyNote)
-                } else {
-                    platformMatches.forEach { match ->
-                        val pct = (match.confidence * 100).toInt().coerceIn(0, 100)
-                        val row = LinearLayout(this).apply {
-                            orientation = LinearLayout.HORIZONTAL
-                            gravity = Gravity.CENTER_VERTICAL
-                            setPadding(dp(11), dp(7), dp(11), dp(7))
-                            val lp = LinearLayout.LayoutParams(
-                                LinearLayout.LayoutParams.MATCH_PARENT,
-                                LinearLayout.LayoutParams.WRAP_CONTENT
-                            ).apply { bottomMargin = dp(5) }
-                            layoutParams = lp
-                            background = GradientDrawable().apply {
-                                shape = GradientDrawable.RECTANGLE
-                                cornerRadius = dp(14).toFloat()
-                                if (match.isTopMatch) {
-                                    setColor(if (isIg) igTopBg else fbTopBg)
-                                    setStroke(dp(1), if (isIg) igAccent else fbAccent)
-                                } else {
-                                    setColor(altRowBg)
-                                    setStroke(dp(1), altRowStroke)
-                                }
+                platformMatches.forEach { match ->
+                    val pct = (match.confidence * 100).toInt().coerceIn(0, 100)
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setPadding(dp(11), dp(7), dp(11), dp(7))
+                        val lp = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = dp(5) }
+                        layoutParams = lp
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = dp(14).toFloat()
+                            if (match.isTopMatch) {
+                                setColor(topBgColor)
+                                setStroke(dp(1), accentColor)
+                            } else {
+                                setColor(altRowBg)
+                                setStroke(dp(1), altRowStroke)
                             }
-                            setOnClickListener { openMatch(match) }
                         }
+                        setOnClickListener { openMatch(match) }
+                    }
 
-                        val textCol = LinearLayout(this).apply {
-                            orientation = LinearLayout.VERTICAL
-                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    val textCol = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    }
+                    val displayHandle = if (
+                        match.destinationPlatform == SocialPlatform.WEBSITE ||
+                        match.destinationPlatform == SocialPlatform.WIKIPEDIA ||
+                        match.destinationPlatform == SocialPlatform.OTHER
+                    ) {
+                        match.username
+                    } else {
+                        "@${match.username}"
+                    }
+                    val handleText = TextView(this).apply {
+                        text = if (match.isTopMatch) "★ $displayHandle" else displayHandle
+                        setTextColor(if (match.isTopMatch) topTextColor else onSurface)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, if (match.isTopMatch) 13f else 12f)
+                        typeface = if (match.isTopMatch) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    }
+                    textCol.addView(handleText)
+
+                    val subText = buildString {
+                        if (!match.sourceTag.isNullOrBlank()) append(match.sourceTag)
+                        if (match.isTopMatch) {
+                            if (isNotEmpty()) append(" • ")
+                            append("Best")
                         }
-                        val handleText = TextView(this).apply {
-                            text = if (match.isTopMatch) "★ @${match.username}" else "@${match.username}"
-                            setTextColor(
-                                if (match.isTopMatch) {
-                                    if (isIg) igTopText else fbTopText
-                                } else {
-                                    onSurface
-                                }
-                            )
-                            setTextSize(TypedValue.COMPLEX_UNIT_SP, if (match.isTopMatch) 13f else 12f)
-                            typeface = if (match.isTopMatch) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                        if (pct > 0) {
+                            if (isNotEmpty()) append(" • ")
+                            append("$pct%")
+                        }
+                        if (!match.reason.isNullOrBlank()) {
+                            if (isNotEmpty()) append(" • ")
+                            append(match.reason)
+                        }
+                    }
+                    if (subText.isNotBlank()) {
+                        val metaView = TextView(this).apply {
+                            text = subText
+                            setTextColor(onSurfaceVar)
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
                             maxLines = 1
                             ellipsize = TextUtils.TruncateAt.END
                         }
-                        textCol.addView(handleText)
-
-                        val subText = buildString {
-                            if (match.isTopMatch) append("Best match")
-                            if (pct > 0) {
-                                if (isNotEmpty()) append(" • ")
-                                append("$pct%")
-                            }
-                            if (!match.reason.isNullOrBlank()) {
-                                if (isNotEmpty()) append(" • ")
-                                append(match.reason)
-                            }
-                        }
-                        if (subText.isNotBlank()) {
-                            val metaView = TextView(this).apply {
-                                text = subText
-                                setTextColor(onSurfaceVar)
-                                setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
-                                maxLines = 1
-                                ellipsize = TextUtils.TruncateAt.END
-                            }
-                            textCol.addView(metaView)
-                        }
-                        row.addView(textCol)
-
-                        val openPill = TextView(this).apply {
-                            text = "Open"
-                            setTextColor(Color.WHITE)
-                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-                            typeface = Typeface.DEFAULT_BOLD
-                            setPadding(dp(10), dp(4), dp(10), dp(4))
-                            background = GradientDrawable().apply {
-                                shape = GradientDrawable.RECTANGLE
-                                cornerRadius = dp(99).toFloat()
-                                setColor(if (isIg) igAccent else fbAccent)
-                            }
-                        }
-                        row.addView(openPill)
-                        rowCard.addView(row)
+                        textCol.addView(metaView)
                     }
+                    row.addView(textCol)
+
+                    val openPill = TextView(this).apply {
+                        text = "Open"
+                        setTextColor(if (isDark && platform == SocialPlatform.SNAPCHAT) Color.BLACK else Color.WHITE)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                        typeface = Typeface.DEFAULT_BOLD
+                        setPadding(dp(10), dp(4), dp(10), dp(4))
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = dp(99).toFloat()
+                            setColor(accentColor)
+                        }
+                    }
+                    row.addView(openPill)
+                    rowCard.addView(row)
                 }
             }
 
@@ -488,13 +499,16 @@ class MultiResultsBubbleService : Service() {
         val app = application as CrossProfileApp
         scope.launch {
             val prefs = app.preferences.current()
-            val target = UsernameValidator.validateAndBuild(match.username, match.destinationPlatform) ?: return@launch
+            val target = UsernameValidator.validateAndBuild(
+                rawIdentifier = match.username,
+                platform = match.destinationPlatform,
+                directUrl = match.canonicalUrl
+            ) ?: return@launch
             ProfileLauncher.launch(
                 context = this@MultiResultsBubbleService,
                 target = target,
                 customPackageName = prefs.customPackageFor(match.destinationPlatform)
             )
-            // Keep bubble minimized on the side so user can tap other profiles too!
             hidePopup()
         }
     }
@@ -556,6 +570,7 @@ class MultiResultsBubbleService : Service() {
 
     private fun buildNotification(matches: List<MultiProfileMatch>): Notification {
         val count = matches.map { it.personName.lowercase() }.distinct().size
+        val platforms = matches.map { it.platformStorageKey() }.distinct().size
         val dismissIntent = PendingIntent.getService(
             this,
             0,
@@ -564,8 +579,8 @@ class MultiResultsBubbleService : Service() {
         )
         return NotificationCompat.Builder(this, CrossProfileApp.CHANNEL_BUBBLE)
             .setSmallIcon(R.drawable.ic_qs_crossprofile)
-            .setContentTitle("CrossProfile found $count profiles")
-            .setContentText("Tap the floating squircle bubble to open any Facebook or Instagram link.")
+            .setContentTitle("CrossProfile found $count ${if (count == 1) "person" else "people"} • $platforms platforms")
+            .setContentText("Tap the floating bubble to open any social profile.")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .addAction(0, "Dismiss", dismissIntent)
@@ -585,14 +600,17 @@ class MultiResultsBubbleService : Service() {
         private const val TAG = "MultiResultsBubble"
         private const val NOTIFICATION_ID = 4108
         const val ACTION_DISMISS = "com.shroud.crossprofile.ACTION_DISMISS_RESULTS_BUBBLE"
+        const val EXTRA_START_EXPANDED = "extra_start_expanded"
 
         private val _currentMatches = MutableStateFlow<List<MultiProfileMatch>>(emptyList())
         val currentMatches: StateFlow<List<MultiProfileMatch>> = _currentMatches.asStateFlow()
 
-        fun show(context: Context, matches: List<MultiProfileMatch>) {
+        fun show(context: Context, matches: List<MultiProfileMatch>, startExpanded: Boolean = true) {
             _currentMatches.value = matches
             if (matches.isEmpty() || !Settings.canDrawOverlays(context)) return
-            val intent = Intent(context, MultiResultsBubbleService::class.java)
+            val intent = Intent(context, MultiResultsBubbleService::class.java).apply {
+                putExtra(EXTRA_START_EXPANDED, startExpanded)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {

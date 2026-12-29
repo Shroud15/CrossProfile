@@ -247,7 +247,7 @@ fun ProcessingScreen(
                             Button(onClick = {
                                 val plat = state.destinationPlatform ?: return@Button
                                 val user = state.identifiedUsername ?: return@Button
-                                UsernameValidator.validateAndBuild(user, plat)?.let {
+                                UsernameValidator.validateAndBuild(user, plat, directUrl = state.destinationUrl)?.let {
                                     ProfileLauncher.launch(context, it, customPackageName = prefs.customPackageFor(plat))
                                 }
                             }) {
@@ -304,7 +304,8 @@ fun ProcessingScreen(
                                     )
                                     Text(
                                         text = buildString {
-                                            append("${match.destinationPlatform.displayName} • @${match.username}")
+                                            append("${match.platformDisplayLabel()} • ${match.username}")
+                                            if (!match.sourceTag.isNullOrBlank()) append(" • ${match.sourceTag}")
                                             if (match.isTopMatch) append(" • Best match")
                                             if (pct > 0) append(" ($pct%)")
                                         },
@@ -313,7 +314,7 @@ fun ProcessingScreen(
                                     )
                                 }
                                 FilledTonalButton(onClick = {
-                                    UsernameValidator.validateAndBuild(match.username, match.destinationPlatform)?.let {
+                                    UsernameValidator.validateAndBuild(match.username, match.destinationPlatform, directUrl = match.canonicalUrl)?.let {
                                         ProfileLauncher.launch(context, it, customPackageName = prefs.customPackageFor(match.destinationPlatform))
                                     }
                                 }) {
@@ -347,8 +348,11 @@ fun ProcessingScreen(
                         state.extractedName?.let {
                             DetailRow("Stage 1 • Person name", it)
                         }
+                        state.resolutionSummary?.let {
+                            DetailRow("Resolved via", it)
+                        }
                         state.searchQuery?.let {
-                            DetailRow("${engine.displayName} query", it)
+                            DetailRow("Fallback ${engine.displayName} query", it)
                         }
                         if (state.scrapedResultsCount > 0) {
                             DetailRow("Scraped results", "${state.scrapedResultsCount} structured items")

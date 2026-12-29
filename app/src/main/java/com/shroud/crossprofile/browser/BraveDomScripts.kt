@@ -251,7 +251,22 @@ object BraveDomScripts {
                     .replace(/\n{3,}/g, '\n\n')
                     .trim();
 
-                var platformLabel = '$targetHostKeyword'.indexOf('instagram') !== -1 ? 'instagram' : 'facebook';
+                var isGlobalMode = '$targetHostKeyword' === '*' || '$targetHostKeyword' === '';
+                var platformLabel = isGlobalMode ? '' : ('$targetHostKeyword'.indexOf('instagram') !== -1 ? 'instagram' : 'facebook');
+                var globalSocialHosts = [
+                    'instagram.com', 'facebook.com', 'youtube.com', 'tiktok.com', 'x.com', 'twitter.com',
+                    'threads.net', 'threads.com', 'snapchat.com', 'linkedin.com', 'reddit.com', 'twitch.tv',
+                    't.me', 'bsky.app', 'github.com', 'pinterest.com', 'open.spotify.com', 'imdb.com',
+                    'linktr.ee', 'beacons.ai', 'carrd.co', 'bento.me', 'wikipedia.org'
+                ];
+                function isSocialTargetUrl(u) {
+                    var lu = String(u || '').toLowerCase();
+                    if (!isGlobalMode) return lu.indexOf('$targetHostKeyword') !== -1;
+                    for (var gs = 0; gs < globalSocialHosts.length; gs++) {
+                        if (lu.indexOf(globalSocialHosts[gs]) !== -1) return true;
+                    }
+                    return false;
+                }
                 var reservedHandles = {
                     'p': 1, 'reel': 1, 'reels': 1, 'explore': 1, 'login': 1, 'signup': 1,
                     'pages': 1, 'page': 1, 'groups': 1, 'group': 1, 'watch': 1, 'share': 1,
@@ -334,22 +349,41 @@ object BraveDomScripts {
                     var ct = String(cardTitle || '').replace(/\u00a0/g, ' ').trim();
                     var cs = String(cardSnippet || '').replace(/\u00a0/g, ' ').trim();
                     var combined = (sh + ' ' + ct + ' ' + cs).toLowerCase();
-                    if (combined.indexOf(platformLabel) === -1) return '';
+                    if (!isGlobalMode && combined.indexOf(platformLabel) === -1) return '';
+                    var activeLabel = platformLabel;
+                    var activeHost = '$targetHostKeyword';
+                    if (isGlobalMode) {
+                        var gm = [
+                            ['instagram', 'instagram.com'], ['facebook', 'facebook.com'],
+                            ['youtube', 'youtube.com'], ['tiktok', 'tiktok.com'],
+                            ['threads', 'threads.net'], ['twitch', 'twitch.tv'],
+                            ['github', 'github.com'], ['pinterest', 'pinterest.com']
+                        ];
+                        for (var gi = 0; gi < gm.length; gi++) {
+                            if (combined.indexOf(gm[gi][0]) !== -1) {
+                                activeLabel = gm[gi][0];
+                                activeHost = gm[gi][1];
+                                break;
+                            }
+                        }
+                        if (!activeLabel) return '';
+                    }
 
                     function validHandle(rawH) {
                         var h = String(rawH || '').trim().replace(/[.,;:)\]>]+$/g, '');
                         if (!h || h.length < 2 || h.length > 50) return '';
                         if (h.indexOf('..') !== -1 || h.charAt(h.length - 1) === '.') return '';
-                        if (!/^[A-Za-z0-9._]+$/.test(h)) return '';
-                        if (platformLabel === 'facebook' && h.indexOf('_') !== -1) return '';
+                        if (!/^[A-Za-z0-9._-]+$/.test(h)) return '';
+                        if (activeLabel === 'facebook' && h.indexOf('_') !== -1) return '';
                         if (reservedHandles[h.toLowerCase()]) return '';
-                        return 'https://www.$targetHostKeyword/' + h + '/';
+                        var prefix = (activeLabel === 'youtube' || activeLabel === 'tiktok' || activeLabel === 'threads') ? '@' : '';
+                        return 'https://www.' + activeHost + '/' + prefix + h + (prefix ? '' : '/');
                     }
 
                     // 1. @handle in title, header, or snippet
                     var atSources = [ct, sh, cs];
                     for (var i = 0; i < atSources.length; i++) {
-                        var m = atSources[i].match(/@([A-Za-z0-9._]{2,50})/);
+                        var m = atSources[i].match(/@([A-Za-z0-9._-]{2,50})/);
                         if (m && m[1]) {
                             var u1 = validHandle(m[1]);
                             if (u1) return u1;
@@ -357,7 +391,7 @@ object BraveDomScripts {
                     }
 
                     // 2. "Instagram · <singleToken>" or "Facebook · <singleToken>"
-                    var hdrRe = new RegExp(platformLabel + '\\s*[·•\\-–|:›>]\\s*([A-Za-z0-9._]{2,50})(.*)$', 'i');
+                    var hdrRe = new RegExp(activeLabel + '\\s*[·•\\-–|:›>]\\s*([A-Za-z0-9._-]{2,50})(.*)$', 'i');
                     var hdrSources = [sh, ct];
                     for (var j = 0; j < hdrSources.length; j++) {
                         var hm = hdrSources[j].match(hdrRe);
@@ -372,7 +406,7 @@ object BraveDomScripts {
                     }
 
                     // 3. Breadcrumb "instagram.com › handle" / "facebook.com › handle"
-                    var crumbRe = new RegExp(platformLabel + '\\.com\\s*[›>»/]\\s*([A-Za-z0-9._]{2,50})', 'i');
+                    var crumbRe = new RegExp(activeHost.replace('.', '\\.') + '\\s*[›>»/]\\s*@?([A-Za-z0-9._-]{2,50})', 'i');
                     for (var k = 0; k < atSources.length; k++) {
                         var cm = atSources[k].match(crumbRe);
                         if (cm && cm[1]) {
@@ -426,7 +460,7 @@ object BraveDomScripts {
                         url: cleanUrl,
                         snippet: cleanSnippet.slice(0, 800),
                         section: section || 'web',
-                        isSocialMatch: !!forceSocialMatch || cleanUrl.toLowerCase().indexOf('$targetHostKeyword') !== -1
+                        isSocialMatch: !!forceSocialMatch || isSocialTargetUrl(cleanUrl)
                     });
                 }
 
@@ -462,11 +496,11 @@ object BraveDomScripts {
 
                     var resolvedUrl = extAnchor || synthesizeHandleUrl(sourceHeader, headingTxt, snTxt);
                     if (resolvedUrl) {
-                        var isSoc = resolvedUrl.toLowerCase().indexOf('$targetHostKeyword') !== -1;
+                        var isSoc = isSocialTargetUrl(resolvedUrl);
                         pushResult(headingTxt || sourceHeader || resolvedUrl, resolvedUrl, combinedSnip, isSoc ? 'google_social_card' : 'web', false, isSoc);
                     } else if (gotoAnchor && headingTxt) {
                         var rawGoto = gotoAnchor.getAttribute('href') || '';
-                        var mentionsTarget = (sourceHeader + ' ' + headingTxt).toLowerCase().indexOf(platformLabel) !== -1;
+                        var mentionsTarget = isGlobalMode ? isSocialTargetUrl(sourceHeader + ' ' + headingTxt) : ((sourceHeader + ' ' + headingTxt).toLowerCase().indexOf(platformLabel) !== -1);
                         pushResult(headingTxt, rawGoto, combinedSnip, mentionsTarget ? 'google_social_goto' : 'google_goto', true, mentionsTarget);
                     }
                 }
@@ -501,7 +535,7 @@ object BraveDomScripts {
                         pushResult(gHead || gSrc || gSynth, gSynth, gFullSnip, 'google_goto_card', false, true);
                     } else if (gHead && gHead.length >= 3) {
                         var gRaw = gAnc.getAttribute('href') || '';
-                        var gMentions = (gSrc + ' ' + gHead).toLowerCase().indexOf(platformLabel) !== -1;
+                        var gMentions = isGlobalMode ? isSocialTargetUrl(gSrc + ' ' + gHead) : ((gSrc + ' ' + gHead).toLowerCase().indexOf(platformLabel) !== -1);
                         pushResult(gHead, gRaw, gFullSnip, gMentions ? 'google_social_goto' : 'google_goto', true, gMentions);
                     }
                 }
@@ -514,7 +548,7 @@ object BraveDomScripts {
                     if (!dest) continue;
                     var heading = anchor.querySelector('h1, h2, h3, h4, [role="heading"]');
                     var card = anchor.closest('div.MjjYud, div.tF2Cxc, div.g, [data-hveid], #rhs, article, section, li, div');
-                    var isSocial = dest.toLowerCase().indexOf('$targetHostKeyword') !== -1;
+                    var isSocial = isSocialTargetUrl(dest);
                     if (heading || isSocial) {
                         var t = heading ? (heading.innerText || heading.textContent) : (anchor.getAttribute('aria-label') || anchor.innerText || anchor.textContent || dest);
                         var snipEl = card ? card.querySelector('.VwiC3b, .yXK7lf, [data-sncf], .IsZvec, .st, p, span') : null;
@@ -544,7 +578,7 @@ object BraveDomScripts {
                 var cites = collectElements(document, 'cite');
                 for (var ci = 0; ci < cites.length; ci++) {
                     var ct = String(cites[ci].innerText || cites[ci].textContent || '').trim();
-                    if (ct.toLowerCase().indexOf('$targetHostKeyword') !== -1) {
+                    if (isSocialTargetUrl(ct)) {
                         var cleaned = ct.replace(/\s*[›>»]\s*/g, '/').replace(/\s+/g, '');
                         if (!/^https?:\/\//i.test(cleaned)) cleaned = 'https://' + cleaned;
                         var parentCard = cites[ci].closest('div.MjjYud, div.g, [data-hveid], div');
@@ -559,15 +593,17 @@ object BraveDomScripts {
                     var d2 = getBestHref(anc);
                     if (!d2) continue;
                     var lbl = String(anc.getAttribute('aria-label') || anc.getAttribute('title') || anc.innerText || anc.textContent || '').replace(/\s+/g, ' ').trim();
-                    pushResult(lbl || d2, d2, '', d2.toLowerCase().indexOf('$targetHostKeyword') !== -1 ? 'social_link' : 'anchor');
+                    pushResult(lbl || d2, d2, '', isSocialTargetUrl(d2) ? 'social_link' : 'anchor');
                 }
 
                 // Layer 5: Deep inline <script> hydration blob harvester (decodes \/, \u002f, %3A%2F%2F!)
                 var scripts = document.querySelectorAll('script:not([src])');
-                var socialRe = new RegExp('https?://(?:www\\.|m\\.)?' + '$targetHostKeyword'.replace('.', '\\.') + '/[A-Za-z0-9._\\-/%?=&]+', 'gi');
+                var socialRe = isGlobalMode
+                    ? new RegExp('https?://(?:www\\.|m\\.|mobile\\.|old\\.|open\\.|en\\.)?(?:instagram\\.com|facebook\\.com|youtube\\.com|tiktok\\.com|x\\.com|twitter\\.com|threads\\.net|threads\\.com|snapchat\\.com|linkedin\\.com|reddit\\.com|twitch\\.tv|t\\.me|bsky\\.app|github\\.com|pinterest\\.com|spotify\\.com|imdb\\.com|linktr\\.ee|beacons\\.ai|wikipedia\\.org)/[A-Za-z0-9._\\-/%?=&@]+', 'gi')
+                    : new RegExp('https?://(?:www\\.|m\\.)?' + '$targetHostKeyword'.replace('.', '\\.') + '/[A-Za-z0-9._\\-/%?=&]+', 'gi');
                 for (var sc = 0; sc < scripts.length; sc++) {
                     var rawScript = String(scripts[sc].textContent || '');
-                    if (rawScript.toLowerCase().indexOf('$targetHostKeyword'.split('.')[0]) === -1) continue;
+                    if (!isGlobalMode && rawScript.toLowerCase().indexOf('$targetHostKeyword'.split('.')[0]) === -1) continue;
                     var decoded = rawScript
                         .replace(/\\\//g, '/')
                         .replace(/\\u002f/gi, '/')
@@ -705,6 +741,22 @@ object BraveDomScripts {
                 var seen = {};
                 var results = [];
 
+                var isGlobalBrave = '$targetHostKeyword' === '*' || '$targetHostKeyword' === '';
+                var braveSocialHosts = [
+                    'instagram.com', 'facebook.com', 'youtube.com', 'tiktok.com', 'x.com', 'twitter.com',
+                    'threads.net', 'threads.com', 'snapchat.com', 'linkedin.com', 'reddit.com', 'twitch.tv',
+                    't.me', 'bsky.app', 'github.com', 'pinterest.com', 'open.spotify.com', 'imdb.com',
+                    'linktr.ee', 'beacons.ai', 'carrd.co', 'bento.me', 'wikipedia.org'
+                ];
+                function isBraveSocialUrl(u) {
+                    var lu = String(u || '').toLowerCase();
+                    if (!isGlobalBrave) return lu.indexOf('$targetHostKeyword') !== -1;
+                    for (var bi = 0; bi < braveSocialHosts.length; bi++) {
+                        if (lu.indexOf(braveSocialHosts[bi]) !== -1) return true;
+                    }
+                    return false;
+                }
+
                 function pushResult(rawTitle, rawUrl, rawSnippet, section) {
                     if (!isOutbound(rawUrl)) return;
                     var cleanUrl = String(rawUrl).trim();
@@ -719,7 +771,7 @@ object BraveDomScripts {
                         url: cleanUrl,
                         snippet: cleanSnippet.slice(0, 800),
                         section: section || 'web',
-                        isSocialMatch: cleanUrl.toLowerCase().indexOf('$targetHostKeyword') !== -1
+                        isSocialMatch: isBraveSocialUrl(cleanUrl)
                     });
                 }
 
@@ -776,7 +828,7 @@ object BraveDomScripts {
                         var anchorLabel = String(anchor.getAttribute('aria-label') || anchor.getAttribute('title') || anchor.innerText || anchor.textContent || '').replace(/\s+/g, ' ').trim();
                         outboundLinks.push((anchorLabel ? anchorLabel.slice(0, 120) + ' -> ' : '') + href);
                     }
-                    var isTarget = href.toLowerCase().indexOf('$targetHostKeyword') !== -1;
+                    var isTarget = isBraveSocialUrl(href);
                     var card = anchor.closest('div.snippet, article, li, section, div');
                     var snippet = card ? String(card.innerText || card.textContent || '').replace(String(anchor.innerText || ''), '').trim() : '';
                     var label = String(anchor.getAttribute('aria-label') || anchor.innerText || anchor.textContent || href).trim();

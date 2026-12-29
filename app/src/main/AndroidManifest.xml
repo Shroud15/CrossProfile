@@ -22,12 +22,28 @@
         android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
 
-    <!-- Query Facebook & Instagram packages for native navigation & detection -->
+    <!-- Query Facebook, Instagram & global social apps for native navigation & detection -->
     <queries>
         <package android:name="com.facebook.katana" />
         <package android:name="com.facebook.lite" />
         <package android:name="com.instagram.android" />
         <package android:name="com.instagram.lite" />
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.zhiliaoapp.musically" />
+        <package android:name="com.ss.android.ugc.trill" />
+        <package android:name="com.twitter.android" />
+        <package android:name="com.instagram.barcelona" />
+        <package android:name="com.snapchat.android" />
+        <package android:name="com.linkedin.android" />
+        <package android:name="com.reddit.frontpage" />
+        <package android:name="tv.twitch.android.app" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="xyz.blueskyweb.app" />
+        <package android:name="com.github.android" />
+        <package android:name="com.pinterest" />
+        <package android:name="com.spotify.music" />
+        <package android:name="com.imdb.mobile" />
+        <package android:name="org.wikipedia" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
@@ -91,7 +107,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Displays discovered Facebook and Instagram profile links in a dismissible floating squircle bubble." />
+                android:value="Displays discovered social media profile links across platforms in a dismissible floating squircle bubble." />
         </service>
 
         <!-- Notification Cancel button receiver -->
@@ -110,7 +126,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-initiated floating quick-action bubble for switching between Facebook and Instagram profiles." />
+                android:value="User-initiated floating quick-action bubble for discovering social profiles across platforms." />
         </service>
 
         <!-- Quick Settings Tile -->
