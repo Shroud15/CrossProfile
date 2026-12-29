@@ -14,7 +14,7 @@ Include reproduction steps, affected version/commit, and potential impact.
 - **BYOK API Keys:** User-supplied Gemini and DeepSeek API keys are encrypted at rest with an Android Keystore **AES-256-GCM** master key (`SecureCredentialStore`), transmitted strictly via HTTP headers (`x-goog-api-key` / `Authorization: Bearer`), excluded from backups (`allowBackup="false"`, `data_extraction_rules.xml`), and redacted from logs (`SafeLogger`).
 - **Accessibility Boundary:** `CrossProfileAccessibilityService` runs with `canRetrieveWindowContent="false"` so it cannot read window text.
 - **Transport Security:** Cleartext HTTP traffic is disabled (`usesCleartextTraffic="false"`).
-- **URL Validation:** Destination profile launches are strictly validated (`UsernameValidator`) to HTTPS and allowed Facebook/Instagram hostnames, rejecting reserved paths and unsafe schemes (`javascript:`, etc.).
+- **URL Validation & Tracking Cleanup:** Destination profile launches are strictly validated (`UsernameValidator`) to HTTPS and allowed domains across all 19 supported platform types (including safe public `OTHER` hosts), rejecting private/local hosts, reserved paths, and unsafe schemes (`javascript:`, etc.). Tracking query parameters (`fbclid`, `igsh`, `utm_*`, etc.) are stripped by `UrlSanitizer`.
 - **Local Storage:** History records and saved screenshots live exclusively in private app storage and are deleted immediately when removed or cleared.
 
 ## Verifying Official Release APKs
@@ -26,5 +26,5 @@ Official releases published on GitHub Releases are signed with a dedicated 4,096
 
 ```bash
 sha256sum -c SHA256SUMS.txt
-apksigner verify --print-certs CrossProfile-v1.0.0-release.apk
+apksigner verify --print-certs CrossProfile-v1.1.0-release.apk
 ```

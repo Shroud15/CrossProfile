@@ -172,17 +172,21 @@ jobs:
           DBG_MB=$(awk "BEGIN {printf \"%.2f\", $(stat -c%s "release-out/${DBG_NAME}")/1048576}")
 
           cat > release-notes.md <<EOF
-          ## CrossProfile ${TAG} — Worldwide OSINT-First Release
+          ## CrossProfile ${TAG} — Unlimited Multi-Detection, 18+ Platforms & Live Branching Pipeline
 
-          Open-source, **no-root Android app (APK)** to jump **Facebook ⇄ Instagram** in one tap — or recognize up to 6 people & celebrities on **any screen** and discover matching handles across **Instagram, Facebook, YouTube, TikTok, X, Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia, official websites, and more**.
+          Free, open-source, **no-root Android app (APK)** to jump **Facebook ⇄ Instagram** in one tap (Lite apps too) — or recognize **unlimited people and celebrities in concurrent waves of 6** on **any screen** and pop up matching handles across **18+ worldwide platforms** in a confidence-ranked floating bubble.
 
-          ### Highlights in ${TAG}
-          - **OSINT-First Primary Resolution (Zero CAPTCHAs):** Uses **Wikidata Knowledge Graph (CC0 1.0)** and **native Kotlin Username Pivots + Link-in-Bio / \`rel="me"\` crawling** (MIT Maigret/Sherlock patterns) first before touching any search engine.
-          - **Strict Fallback Search + Global AI Prompts:** Embedded **Google Search / Brave Search** WebView scraping runs **only** when Wikidata and pivots fall short, paired with unified global Stage-2 system prompts (\`systemInstruction\` / \`role: "system"\`) extracting up to 20 profiles across all platforms worldwide.
-          - **Dynamic Multi-Platform Floating Bubble:** Displays every discovered platform with signature dark/light accent colors, source attribution (\`Wikidata\`, \`Username Pivot\`, \`Link-in-Bio\`, \`Google Search\`, \`Brave Search\`), and top-match ranking.
-          - **Clean URLs & Expanded App Links:** Strips tracking parameters (\`fbclid\`, \`igsh\`, \`utm_*\`, etc.) while keeping essential IDs (\`profile.php?id=\`), and launches native apps directly across global platforms.
-          - **Open-Source Credits:** Added clear bottom-left attribution in Settings and full data-source credits in About & \`THIRD_PARTY_NOTICES.md\`.
-          - **Production Signed Clean FOSS Build:** Dedicated 4,096-bit RSA release signing with stripped Play \`DEPENDENCY_INFO_BLOCK\` and published \`SHA256SUMS.txt\`.
+          ### What's New in ${TAG}
+          - **Unlimited Multi-Detection (Waves of 6):** Identify unlimited people or celebrities per screenshot — processed cleanly in concurrent waves of 6 with zero Termux, Python, or root needed.
+          - **Live Animated Branching Pipeline:** Watch one trunk split into labeled per-person paths with isolated direct lookup vs fallback web lanes, live fluid/particle flow, backtrack animation on miss, and a unified ranked merge.
+          - **18+ Worldwide Platforms:** Instagram, Facebook, YouTube, TikTok, X (Twitter), Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia, Official Websites, and other public sites — with per-platform signature colors.
+          - **One-Card-Per-Screenshot History & Replay:** Every screenshot saves one clean History card (legacy duplicates collapse automatically). Tap any card to reopen the exact full Pipeline screen with grouped usernames, diagnostics, 12-stage timeline, and 1x–5x pinch/double-tap zoomable screenshot viewer.
+          - **UI & Permission Polish:** Byte-weighted model download progress bars with Cancel, locked/dimmed toggles until required screening packs are downloaded, clean bottom-nav Home return & AI Providers header, non-truncating status pills, and live Usage Access refresh.
+
+          ### Under the Hood
+          - **OSINT-First Primary Engines (Zero CAPTCHAs):** **Wikidata Knowledge Graph (CC0 1.0)** (18 official properties + Wikipedia) + **native Kotlin Username Pivot & Link-in-Bio / \`rel="me"\` / \`sameAs\` crawler** (MIT Maigret/Sherlock patterns). Verified social hits strictly bypass web search scraping and AI Call 2.
+          - **Strict Fallback Search + Global AI Prompts:** Embedded Google Search / Brave Search WebView scraping runs **only** on OSINT miss, paired with unified global Stage-2 system prompts for **Google Gemini** and **DeepSeek** (\`max_tokens = 4096\`).
+          - **Clean FOSS Build:** Room v3 (\`MIGRATION_2_3\`), \`UrlSanitizer\` tracker cleanup, Android Keystore \`AES-256-GCM\` BYOK encryption, **39/39 JVM unit tests passing**, dedicated 4,096-bit RSA signing, stripped Play \`DEPENDENCY_INFO_BLOCK\`, and published \`SHA256SUMS.txt\`.
 
           ### Downloads (Android 9.0–16+ · No Root Required)
           - **Release APK (recommended):** \`${REL_NAME}\` (${REL_MB} MB)
@@ -199,13 +203,13 @@ jobs:
 
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" "release-out/${REL_NAME}" "release-out/${DBG_NAME}" "release-out/SHA256SUMS.txt" --clobber
-            gh release edit "${TAG}" --title "CrossProfile ${TAG} — Worldwide Social Profile & Celebrity Finder" --notes-file release-notes.md
+            gh release edit "${TAG}" --title "CrossProfile ${TAG} — Unlimited Multi-Detection, 18+ Platforms & Live Branching Pipeline" --notes-file release-notes.md
           else
             gh release create "${TAG}" \
               "release-out/${REL_NAME}" \
               "release-out/${DBG_NAME}" \
               "release-out/SHA256SUMS.txt" \
-              --title "CrossProfile ${TAG} — Worldwide Social Profile & Celebrity Finder" \
+              --title "CrossProfile ${TAG} — Unlimited Multi-Detection, 18+ Platforms & Live Branching Pipeline" \
               --notes-file release-notes.md
           fi
 

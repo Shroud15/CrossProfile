@@ -205,7 +205,7 @@ object JsonExtractionParser {
         - Duplicate mentions of the same person (deduplicate to their best canonical name)
         - Generic guesses for unknown private individuals whose name isn't shown and who aren't famous public figures
 
-        Return at most 6 distinct people ordered from most prominent to least prominent.
+        Extract EVERY distinct person, creator, or recognizable celebrity visible in the screenshot with NO arbitrary cap (whether there are 2, 10, 20, or more — list all of them, ordered from most prominent to least prominent).
         Respond with ONLY a valid JSON object matching this exact schema:
         {
           "source_platform": "${sourcePlatform.name}",
@@ -250,7 +250,6 @@ object JsonExtractionParser {
                 if (conf >= 0.40) {
                     people.add(DetectedPerson(name, user, hint, conf))
                 }
-                if (people.size >= 6) break
             }
         } else {
             // Graceful fallback if model returned single-object schema
@@ -263,7 +262,7 @@ object JsonExtractionParser {
         return MultiProfileExtractionResult(
             sourcePlatform = platform,
             people = people,
-            rawResponse = rawText.take(2_500),
+            rawResponse = rawText.take(6_000),
             modelUsed = modelUsed
         )
     }

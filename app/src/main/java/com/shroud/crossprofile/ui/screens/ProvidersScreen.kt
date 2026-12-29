@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Lock
@@ -60,8 +59,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ProvidersScreen(
     app: CrossProfileApp,
-    prefs: UserPreferences,
-    onBack: () -> Unit
+    prefs: UserPreferences
 ) {
     val configured by app.credentialStore.configuredProviders.collectAsState()
     val testResults by app.providerManager.lastTestResults.collectAsState()
@@ -70,28 +68,24 @@ fun ProvidersScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                }
-                Column {
-                    Text(
-                        text = "AI Providers",
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                    Text(
-                        text = "Both AI calls in each run use your active provider.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = "AI Providers",
+                    style = MaterialTheme.typography.headlineLarge
+                )
+                Text(
+                    text = "Both AI calls in each run use your active provider.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 

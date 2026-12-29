@@ -233,7 +233,7 @@ class DeepSeekProvider(
         val body = buildJsonObject {
             put("model", modelId.trim())
             put("temperature", 0.1)
-            put("max_tokens", 3072)
+            put("max_tokens", 4096)
             putJsonObject("response_format") {
                 put("type", "json_object")
             }

@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [IdentificationEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class CrossProfileDatabase : RoomDatabase() {
@@ -25,6 +25,12 @@ abstract class CrossProfileDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE identifications ADD COLUMN pipelineSnapshotJson TEXT")
+            }
+        }
+
         fun getInstance(context: Context): CrossProfileDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -32,7 +38,7 @@ abstract class CrossProfileDatabase : RoomDatabase() {
                     CrossProfileDatabase::class.java,
                     "crossprofile.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { instance = it }

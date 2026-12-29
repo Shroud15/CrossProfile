@@ -5,6 +5,7 @@ import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Process
 import android.provider.Settings
 import com.shroud.crossprofile.core.model.SocialPlatform
@@ -119,7 +120,12 @@ class SocialPlatformDetector(private val context: Context) {
                     Process.myUid(),
                     context.packageName
                 )
-                mode == AppOpsManager.MODE_ALLOWED
+                if (mode == AppOpsManager.MODE_DEFAULT) {
+                    context.checkCallingOrSelfPermission(android.Manifest.permission.PACKAGE_USAGE_STATS) ==
+                        PackageManager.PERMISSION_GRANTED
+                } else {
+                    mode == AppOpsManager.MODE_ALLOWED
+                }
             } catch (_: Exception) {
                 false
             }

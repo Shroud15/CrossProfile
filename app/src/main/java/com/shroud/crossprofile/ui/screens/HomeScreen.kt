@@ -45,10 +45,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +60,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.shroud.crossprofile.CrossProfileApp
 import com.shroud.crossprofile.R
 import com.shroud.crossprofile.core.model.IdentificationOutcome
@@ -93,17 +99,38 @@ fun HomeScreen(
     onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val configuredProviders by app.credentialStore.configuredProviders.collectAsState()
-    val recentHistory by app.historyRepository.observeRecent(5).collectAsState(initial = emptyList())
+    val rawRecentHistory by app.historyRepository.observeRecent(20).collectAsState(initial = emptyList())
+    val recentHistory = remember(rawRecentHistory) {
+        rawRecentHistory
+            .distinctBy { it.thumbnailPath?.takeIf(String::isNotBlank) ?: "id:${it.id}" }
+            .take(5)
+    }
     val a11yConnected by CrossProfileAccessibilityService.isConnected.collectAsState()
     val testResults by app.providerManager.lastTestResults.collectAsState()
+    var permissionRefreshTick by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                permissionRefreshTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val isProviderConfigured = prefs.selectedProvider in configuredProviders
     val providerTest = testResults[prefs.selectedProvider]
-    val hasOverlay = Settings.canDrawOverlays(context)
-    val a11yEnabled = a11yConnected || SocialPlatformDetector.isAccessibilityServiceEnabled(context)
-    val usageGranted = SocialPlatformDetector.hasUsageStatsPermission(context)
+    val hasOverlay = remember(permissionRefreshTick) { Settings.canDrawOverlays(context) }
+    val a11yEnabled = remember(a11yConnected, permissionRefreshTick) {
+        a11yConnected || SocialPlatformDetector.isAccessibilityServiceEnabled(context)
+    }
+    val usageGranted = remember(permissionRefreshTick) {
+        SocialPlatformDetector.hasUsageStatsPermission(context)
+    }
 
     val screenshotPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()

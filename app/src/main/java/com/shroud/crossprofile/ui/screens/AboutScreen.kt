@@ -58,7 +58,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 body = "1. Trigger via Quick Settings Tile, Floating Bubble, or Screenshot Picker on any app or screen.\n" +
                     "2. Direct popup-free screenshot via AccessibilityService (Android 11+) with MediaProjection fallback (Android 9–10).\n" +
                     "3. Automatic core swap detection (Facebook, FB Lite, Instagram, IG Lite) or universal any-screen mode.\n" +
-                    "4. AI Call 1 (selected provider) extracts the profile name (or up to 6 people & celebrities).\n" +
+                    "4. AI Call 1 (selected provider) extracts the profile name (or unlimited people & celebrities in concurrent waves of 6).\n" +
                     "5. Primary Tool 1 — Wikidata Knowledge Graph (CC0 1.0): resolves verified official handles across Instagram, Facebook, YouTube, TikTok, X, Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia & websites with zero CAPTCHAs.\n" +
                     "6. Primary Tool 2 — Native Kotlin Username Pivot & Link-in-Bio Crawler (MIT Maigret/Sherlock patterns): checks public handles and extracts rel=\"me\" / JSON-LD sameAs links.\n" +
                     "7. Strict Fallback ONLY when needed: loads Google Search or Brave Search in WebView with multi-platform keywords, scrapes rendered DOM/HTML/text/screenshot, and sends it to AI Call 2 (same provider & model) with a global system prompt extracting ALL worldwide platforms.\n" +

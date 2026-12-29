@@ -23,6 +23,7 @@ interface IdentificationDao {
            OR COALESCE(destinationUsername, '') LIKE '%' || :query || '%'
            OR sourcePlatform LIKE '%' || :query || '%'
            OR destinationPlatform LIKE '%' || :query || '%'
+           OR COALESCE(pipelineSnapshotJson, '') LIKE '%' || :query || '%'
         ORDER BY timestampMs DESC
         """
     )
@@ -36,6 +37,9 @@ interface IdentificationDao {
 
     @Query("DELETE FROM identifications WHERE id = :id")
     suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM identifications WHERE id IN (:ids)")
+    suspend fun deleteByIds(ids: List<Long>)
 
     @Query("DELETE FROM identifications")
     suspend fun deleteAll()

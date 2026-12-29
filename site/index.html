@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>CrossProfile: Facebook to Instagram &amp; Celebrity Finder (Android)</title>
-  <meta name="description" content="Free open-source no-root Android app: auto-open Facebook ⇄ Instagram in 1 tap, or spot up to 6 people &amp; celebrities on any screen in a ranked floating bubble." />
-  <meta name="keywords" content="CrossProfile, find Instagram from Facebook, find Facebook from Instagram, identify celebrity from screenshot Android, who is in this photo app, who is in this video app, find social media accounts by photo, reverse image search Android open source, Circle to Search alternative, free celebrity finder no subscription, floating bubble profile finder, Quick Settings tile Android, FB Lite IG Lite, OSINT Android app, no root FOSS APK" />
+  <title>CrossProfile: FB to IG &amp; Social Profile Finder for Android</title>
+  <meta name="description" content="Free, no-root Android app: jump Facebook to Instagram in 1 tap, or find unlimited people &amp; celebrities across 18+ platforms from any screen." />
+  <meta name="keywords" content="CrossProfile, find Instagram from Facebook, find Facebook from Instagram, find social media from screenshot, identify celebrity from video screenshot, who is this actor app Android, social media profile finder Android, Circle to Search alternative open source, floating bubble screen search, FB Lite IG Lite, no root FOSS APK" />
   <meta name="author" content="Shroud15" />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#100F16" />
@@ -15,18 +15,18 @@
   <!-- Open Graph -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="CrossProfile" />
-  <meta property="og:title" content="CrossProfile: Facebook to Instagram &amp; Celebrity Finder (Android)" />
-  <meta property="og:description" content="Free open-source no-root Android app: auto-open Facebook ⇄ Instagram in 1 tap, or spot up to 6 people &amp; celebrities on any screen in a ranked floating bubble." />
+  <meta property="og:title" content="CrossProfile: FB to IG &amp; Social Profile Finder for Android" />
+  <meta property="og:description" content="Free, no-root Android app: jump Facebook to Instagram in 1 tap, or find unlimited people &amp; celebrities across 18+ platforms from any screen." />
   <meta property="og:url" content="https://shroud15.github.io/CrossProfile/" />
   <meta property="og:image" content="https://shroud15.github.io/CrossProfile/assets/social-preview.png" />
   <meta property="og:image:width" content="1280" />
   <meta property="og:image:height" content="640" />
-  <meta property="og:image:alt" content="CrossProfile — Open-Source Facebook to Instagram and Any-Screen People Finder for Android" />
+  <meta property="og:image:alt" content="CrossProfile — Jump Facebook to Instagram in 1 tap or find unlimited people in waves of 6 across 18+ platforms on Android with a live branching pipeline" />
 
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="CrossProfile: Facebook to Instagram &amp; Celebrity Finder (Android)" />
-  <meta name="twitter:description" content="Auto-open Facebook ⇄ Instagram in 1 tap, or spot up to 6 people &amp; celebrities on any screen with ranked FB &amp; IG usernames in a floating bubble." />
+  <meta name="twitter:title" content="CrossProfile: FB to IG &amp; Social Profile Finder for Android" />
+  <meta name="twitter:description" content="Free, no-root Android app: jump Facebook to Instagram in 1 tap, or find unlimited people &amp; celebrities across 18+ platforms from any screen." />
   <meta name="twitter:image" content="https://shroud15.github.io/CrossProfile/assets/social-preview.png" />
 
   <!-- Structured Data: SoftwareApplication -->
@@ -35,8 +35,8 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "CrossProfile",
-    "alternateName": "CrossProfile — Facebook to Instagram & Any-Screen Celebrity Finder",
-    "description": "Free, open-source, no-root Android app that automatically jumps between Facebook and Instagram in one tap (Multi-Detection off), or spots up to 6 people and celebrities on any app, video, or photo and shows matching Facebook & Instagram usernames in a confidence-ranked floating bubble.",
+    "alternateName": "CrossProfile — Facebook to Instagram & Any-Screen People Finder",
+    "description": "Free, no-root, open-source Android app that jumps Facebook to Instagram in 1 tap (Lite too), or finds unlimited people and celebrities in concurrent waves of 6 from any app, video, or photo across 18+ platforms with a live branching pipeline and 1-card zoomable history.",
     "applicationCategory": "UtilitiesApplication",
     "operatingSystem": "Android 9.0+",
     "softwareVersion": "1.1.0",
@@ -57,19 +57,19 @@
       "priceCurrency": "USD"
     },
     "featureList": [
-      "Automatic Facebook and Instagram redirect in one tap when Multi-Detection is off (FB, FB Lite, IG, IG Lite)",
-      "Universal any-screen people and celebrity recognition without opening Facebook or Instagram",
-      "Multi-Detection mode identifying up to 6 distinct people or celebrities in a single screen",
-      "Multi-platform profile discovery across Instagram, Facebook, YouTube, TikTok, X, Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia & websites",
-      "Confidence-ranked floating results bubble listing handles across all platforms from highest to lowest confidence",
-      "Quick Settings Tile, draggable Floating Bubble, and saved photo picker",
-      "Local History with full-screen Search Details and pinch-to-zoom screenshot viewer",
-      "Zero trackers, no root required, no developer subscription (BYOK encrypted on-device)"
+      "One-tap Facebook to Instagram redirect and reverse when Multi-Detection is off (FB, FB Lite, IG, IG Lite & custom packages)",
+      "Universal any-screen people and celebrity finder via Floating Bubble or Quick Settings Tile without opening Facebook or Instagram",
+      "Unlimited Multi-Detection processed in concurrent waves of 6 per screenshot",
+      "18+ worldwide platforms: Instagram, Facebook, YouTube, TikTok, X, Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia, official websites & more",
+      "Live animated branching pipeline diagram showing direct lookup vs fallback routes converging into one ranked floating bubble",
+      "One-card-per-screenshot History opening the full Pipeline replay with grouped usernames and 1x-5x pinch-to-zoom screenshot viewer",
+      "OSINT-first lookup (Wikidata CC0 1.0 & native Kotlin username/link-in-bio pivots) with strict fallback bypass",
+      "Zero trackers, no root required, MIT FOSS, BYOK Gemini & DeepSeek encrypted on-device with Android Keystore AES-256-GCM"
     ]
   }
   </script>
 
-  <!-- Structured Data: FAQPage (synced 1:1 with visible FAQ below) -->
+  <!-- Structured Data: FAQPage (synced 1:1 with visible FAQ for AI/GEO & secondary extractors) -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -77,50 +77,58 @@
     "mainEntity": [
       {
         "@type": "Question",
-        "name": "Can I use CrossProfile outside Facebook and Instagram to find who is in a photo or video?",
+        "name": "How do I find someone's Instagram from Facebook (or Facebook from Instagram) in one tap?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. You can be on YouTube, Chrome, X, Reddit, a photo gallery, or any other app on your phone. Tap the floating bubble or top Quick Settings tile directly there to identify people or celebrities on screen—even without their names written in text—and see their matching handles across Instagram, Facebook, YouTube, TikTok, X, Threads, LinkedIn, and more in a floating bubble, ranked from highest to lowest confidence."
+          "text": "With Multi-Detection turned off, open any profile on Facebook, FB Lite, Instagram, or IG Lite and tap the Floating Bubble or top Quick Settings Tile. CrossProfile automatically finds and opens the matching profile on the other app, while keeping extra discovered handles parked in a minimized bubble."
         }
       },
       {
         "@type": "Question",
-        "name": "Does it automatically open Instagram from Facebook (and Facebook from Instagram)?",
+        "name": "Can I use CrossProfile outside Facebook and Instagram to find who is in a photo, video, or screenshot?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Yes. When Multi-Detection is turned off, tapping on Facebook automatically finds and opens the matching Instagram profile, and tapping on Instagram automatically finds and opens the matching Facebook profile (including FB Lite and IG Lite). Turn Multi-Detection on to detect up to 6 people at once and show every match in the floating results bubble."
+          "text": "Yes. Open YouTube, Chrome, X, Reddit, a gallery app, or any screen on your phone and tap the Floating Bubble or Quick Settings Tile directly there. CrossProfile recognizes people and celebrities even without names written in text, and lists matching public links across 18+ platforms (IG, FB, YouTube, TikTok, X, Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia & more) ranked from highest to lowest confidence."
         }
       },
       {
         "@type": "Question",
-        "name": "How does CrossProfile compare to Google Lens, Circle to Search, or paid face-search apps?",
+        "name": "How many people can CrossProfile detect in one screenshot?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Unlike general visual search tools, CrossProfile is built specifically to take you straight from Facebook to Instagram (and back), detect up to 6 people at once, and pop up confidence-ranked FB & IG handles over any app. It has no developer subscription or trackers—you bring your own Gemini or DeepSeek API key (provider free-tier or usage terms apply)—and it uses vision-model identification rather than a proprietary biometric face database."
+          "text": "CrossProfile processes unlimited people in concurrent waves of 6. Watch each person branch out from a single starting line through the live animated pipeline—taking direct lookup or fallback routes independently—before merging back into one ranked floating bubble."
         }
       },
       {
         "@type": "Question",
-        "name": "Does CrossProfile require root or send data to a developer server?",
+        "name": "Do I need Termux, Python, or root to run cross-platform profile discovery on Android?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "No. It runs on standard Android 9.0–16+ devices without root and has no backend server. Your API key is encrypted locally with Android Keystore AES-256-GCM, excluded from backups, and never logged. Accessibility uses canRetrieveWindowContent=false so it never reads window text."
+          "text": "No. CrossProfile is a native Kotlin Android APK that runs directly on standard Android 9.0–16+ devices without Termux, Python, root access, or a developer backend."
         }
       },
       {
         "@type": "Question",
-        "name": "What happens if a search page asks for human verification?",
+        "name": "How does CrossProfile compare to Google Lens, Circle to Search, PimEyes, or FaceCheck.ID?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "CrossProfile never attempts to solve or bypass CAPTCHAs. If a verification or consent page appears, it opens interactively so you can complete it directly."
+          "text": "CrossProfile is built specifically to jump between Facebook and Instagram in one tap, handle unlimited people in waves of 6, and return ranked handles across 18+ platforms over any app. It has no subscription or trackers—you bring your own Gemini or DeepSeek API key—and it uses vision-model recognition plus public web links rather than a proprietary biometric facial database."
         }
       },
       {
         "@type": "Question",
-        "name": "How can I verify that my downloaded APK is authentic and auto-update it?",
+        "name": "Can CrossProfile access private accounts, bypass CAPTCHAs, or send data to a developer server?",
         "acceptedAnswer": {
           "@type": "Answer",
-          "text": "Every GitHub Release includes SHA256SUMS.txt covering both Release and Debug APKs so you can verify checksums and the signing certificate SHA-256 fingerprint with apksigner. Use the Add to Obtainium button to subscribe directly to GitHub Releases for automatic updates."
+          "text": "No. It looks up public profiles only and never attempts to solve or bypass CAPTCHAs—if a search engine asks for human verification, it opens interactively for you to complete. There is no developer server: your API key is encrypted on-device with Android Keystore AES-256-GCM, excluded from backups, and never logged."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Is CrossProfile free and safe? How do I verify the APK and auto-update?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. CrossProfile is MIT-licensed open source, backed by 39/39 passing JVM unit tests, stripped Play metadata, and a dedicated 4,096-bit RSA release signature. Every GitHub Release publishes SHA256SUMS.txt so you can verify checksums and the certificate fingerprint with apksigner, and Obtainium keeps it automatically updated."
         }
       }
     ]
@@ -713,11 +721,11 @@
   <main class="container">
     <section class="hero">
       <span class="pill"><span class="pill-dot" aria-hidden="true"></span>Open-Source · No Root · Android 9–16+ · MIT</span>
-      <h1>Connect <span style="white-space:nowrap">Facebook ⇄ Instagram</span><br />or Spot Who's on Any Screen</h1>
+      <h1>Jump <span style="white-space:nowrap">Facebook ⇄ Instagram</span> —<br />or Spot Who's on Any Screen</h1>
       <p class="lead">
-        <strong>CrossProfile</strong> automatically jumps between someone's Facebook and Instagram profiles in one tap (Multi-Detection off).
-        And on <strong>any other app, video, or photo</strong>, just tap the floating bubble or top Quick Settings tile to spot up to
-        6 people and celebrities on screen and pop up their profiles ranked highest to lowest confidence.
+        <strong>CrossProfile</strong> switches between Facebook and Instagram in one tap when Multi-Detection is off — Lite apps included.
+        Or tap from <strong>any app, video, or photo</strong> to find unlimited people and celebrities in waves of 6,
+        watch every match flow through a live branching pipeline, and open ranked links across 18+ platforms.
       </p>
       <div class="cta-row">
         <a class="btn btn-primary" href="https://github.com/Shroud15/CrossProfile/releases/latest">
@@ -734,56 +742,56 @@
         </a>
       </div>
       <div class="hero-banner-frame">
-        <img class="hero-banner" src="assets/banner.png" alt="CrossProfile — Facebook to Instagram and Any-Screen Celebrity Finder" width="1600" height="800" />
+        <img class="hero-banner" src="assets/banner.png" alt="CrossProfile — Jump Facebook to Instagram in 1 tap or find unlimited people in waves of 6 across 18+ platforms on Android with a live branching pipeline" width="1600" height="800" />
       </div>
     </section>
 
     <section id="features">
-      <span class="eyebrow">Features</span>
-      <h2>One Tap. Anywhere on Your Phone.</h2>
-      <p class="section-sub">Stop copying names, switching apps, and scrolling through lookalike accounts.</p>
+      <span class="eyebrow">What It Does</span>
+      <h2>Watch Every Match Flow Live.</h2>
+      <p class="section-sub">Stop copying names, switching apps, and scrolling through lookalike accounts — native on Android, no Termux or Python required.</p>
       <div class="grid">
         <div class="card">
           <div class="card-icon" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
           </div>
-          <h3>Automatic FB ⇄ IG Redirect</h3>
-          <p>With Multi-Detection off, tapping on Facebook automatically opens Instagram—and tapping on Instagram automatically opens Facebook (supports Lite apps too).</p>
+          <h3>1-Tap FB ⇄ IG Redirect</h3>
+          <p>With Multi-Detection off, tapping on Facebook opens Instagram — and tapping on Instagram opens Facebook (FB Lite, IG Lite &amp; custom packages). Extra discovered handles stay parked in a minimized bubble.</p>
         </div>
         <div class="card">
           <div class="card-icon teal" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
           </div>
           <h3>Works on Any App or Screen</h3>
-          <p>Watching a video, reading an article, or browsing any page? You don't need Facebook or Instagram open. Tap the floating bubble or top Quick Settings tile anywhere to find who is on screen.</p>
+          <p>Watching a video, reading an article, or viewing a photo gallery? Trigger from the draggable Floating Bubble, top Quick Settings Tile, or Home photo picker — no need to open Facebook or Instagram.</p>
         </div>
         <div class="card">
           <div class="card-icon" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
           </div>
-          <h3>Multi-Detection &amp; Celebrity Recognition</h3>
-          <p>Turn on Multi-Detection to spot up to 6 distinct people or celebrities in a single screen—on Facebook, Instagram, or any other app—even without their names written in text.</p>
+          <h3>Unlimited Multi-Detection</h3>
+          <p>Spot unlimited people and celebrities in a single screen — even without names written in text. Concurrent waves of 6 keep every lookup fast, organized, and readable.</p>
         </div>
         <div class="card">
           <div class="card-icon teal" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           </div>
-          <h3>Confidence-Ranked Results Bubble</h3>
-          <p>Shows discovered handles across Instagram, Facebook, YouTube, TikTok, X, Threads, LinkedIn &amp; more right over your screen, ordered highest to lowest confidence.</p>
+          <h3>18+ Platforms in a Ranked Bubble</h3>
+          <p>Discovers Instagram, Facebook, YouTube, TikTok, X, Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia, official websites &amp; more — ranked highest to lowest confidence.</p>
         </div>
         <div class="card">
           <div class="card-icon" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="12" r="3"/><path d="M8.6 7.5 15.4 10.5"/><path d="M8.6 16.5 15.4 13.5"/></svg>
           </div>
-          <h3>Tile, Bubble &amp; Saved Photos</h3>
-          <p>Trigger from the Quick Settings tile at the top, a customizable draggable Floating Bubble, or pick any screenshot directly from the Home screen.</p>
+          <h3>Live Animated Branching Pipeline</h3>
+          <p>Watch one trunk split into labeled per-person branches across waves of 6. Direct profile lookups stay isolated from fallback web lanes — animated live — before merging into one ranked result list.</p>
         </div>
         <div class="card">
           <div class="card-icon teal" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
           </div>
-          <h3>History &amp; Zoomable Screenshots</h3>
-          <p>Open any past search in full screen to review every detail, and tap the preview inside to inspect the screenshot with pinch and double-tap zoom.</p>
+          <h3>1-Card History &amp; Zoomable Replay</h3>
+          <p>One clean card per screenshot. Tap any entry to reopen the exact full pipeline screen with grouped usernames, diagnostics, step timeline, and a 1x–5x pinch/double-tap screenshot viewer.</p>
         </div>
       </div>
     </section>
@@ -797,22 +805,22 @@
           <div class="card-icon" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
           </div>
-          <h3>Android Keystore Encryption</h3>
-          <p>No developer subscription—bring your own Gemini or DeepSeek API key, encrypted at rest with AES-256-GCM, sent strictly in HTTP headers, redacted from logs, and excluded from backups.</p>
+          <h3>Your Key Stays Encrypted</h3>
+          <p>No developer subscription — bring your own Google Gemini or DeepSeek API key, encrypted at rest with Android Keystore AES-256-GCM, sent strictly in HTTP headers, redacted from logs, and excluded from backups.</p>
         </div>
         <div class="card">
           <div class="card-icon teal" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           </div>
-          <h3>Minimal Accessibility Scope</h3>
-          <p><code>canRetrieveWindowContent="false"</code> ensures CrossProfile never reads window text—only the active app name and screenshots you trigger yourself.</p>
+          <h3>Never Reads Screen Text</h3>
+          <p>CrossProfile checks only the active app name and captures screenshots when you tap (<code>canRetrieveWindowContent="false"</code>). It searches public profiles only and never bypasses CAPTCHAs.</p>
         </div>
         <div class="card">
           <div class="card-icon" aria-hidden="true">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
           </div>
-          <h3>Open &amp; Verifiable</h3>
-          <p>MIT-licensed source code, public GitHub Actions builds, stripped Play metadata, and optional on-device screening to save tokens on empty captures.</p>
+          <h3>Open, Tested &amp; Verified</h3>
+          <p>MIT-licensed source, 39/39 passing JVM unit tests, stripped Play metadata, 4,096-bit RSA signed releases, and optional modular on-device screening with locked toggles until downloaded.</p>
         </div>
       </div>
     </section>
@@ -840,28 +848,32 @@ apksigner verify --print-certs CrossProfile-v1.1.0-release.apk</code></pre>
       <h2>Frequently Asked Questions</h2>
       <div class="faq-list">
         <details>
-          <summary><span>Can I use CrossProfile outside Facebook and Instagram to find who is in a photo or video?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
-          <p>Yes. You can be on YouTube, Chrome, X, Reddit, a photo gallery, or any other app on your phone. Tap the floating bubble or top Quick Settings tile directly there to identify people or celebrities on screen—even without their names written in text—and see their matching handles across Instagram, Facebook, YouTube, TikTok, X, Threads, LinkedIn, and more in a floating bubble, ranked from highest to lowest confidence.</p>
+          <summary><span>How do I find someone's Instagram from Facebook (or Facebook from Instagram) in one tap?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+          <p>With Multi-Detection turned off, open any profile on Facebook, FB Lite, Instagram, or IG Lite and tap the Floating Bubble or top Quick Settings Tile. CrossProfile automatically finds and opens the matching profile on the other app, while keeping extra discovered handles parked in a minimized bubble.</p>
         </details>
         <details>
-          <summary><span>Does it automatically open Instagram from Facebook (and Facebook from Instagram)?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
-          <p>Yes. When Multi-Detection is turned off, tapping on Facebook automatically finds and opens the matching Instagram profile, and tapping on Instagram automatically finds and opens the matching Facebook profile (including FB Lite and IG Lite). Turn Multi-Detection on to detect up to 6 people at once and show every match in the floating results bubble.</p>
+          <summary><span>Can I use CrossProfile outside Facebook and Instagram to find who is in a photo, video, or screenshot?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+          <p>Yes. Open YouTube, Chrome, X, Reddit, a gallery app, or any screen on your phone and tap the Floating Bubble or Quick Settings Tile directly there. CrossProfile recognizes people and celebrities even without names written in text, and lists matching public links across 18+ platforms (IG, FB, YouTube, TikTok, X, Threads, Snapchat, LinkedIn, Reddit, Twitch, Telegram, Bluesky, GitHub, Pinterest, Spotify, IMDb, Wikipedia &amp; more) ranked from highest to lowest confidence.</p>
         </details>
         <details>
-          <summary><span>How does CrossProfile compare to Google Lens, Circle to Search, or paid face-search apps?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
-          <p>Unlike general visual search tools, CrossProfile is built specifically to take you straight from Facebook to Instagram (and back), detect up to 6 people at once, and pop up confidence-ranked FB &amp; IG handles over any app. It has no developer subscription or trackers—you bring your own Gemini or DeepSeek API key (provider free-tier or usage terms apply)—and it uses vision-model identification rather than a proprietary biometric face database.</p>
+          <summary><span>How many people can CrossProfile detect in one screenshot?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+          <p>CrossProfile processes unlimited people in concurrent waves of 6. Watch each person branch out from a single starting line through the live animated pipeline—taking direct lookup or fallback routes independently—before merging back into one ranked floating bubble.</p>
         </details>
         <details>
-          <summary><span>Does CrossProfile require root or send data to a developer server?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
-          <p>No. It runs on standard Android 9.0–16+ devices without root and has no backend server. Your API key is encrypted locally with Android Keystore AES-256-GCM, excluded from backups, and never logged. Accessibility uses <code>canRetrieveWindowContent="false"</code> so it never reads window text.</p>
+          <summary><span>Do I need Termux, Python, or root to run cross-platform profile discovery on Android?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+          <p>No. CrossProfile is a native Kotlin Android APK that runs directly on standard Android 9.0–16+ devices without Termux, Python, root access, or a developer backend.</p>
         </details>
         <details>
-          <summary><span>What happens if a search page asks for human verification?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
-          <p>CrossProfile never attempts to solve or bypass CAPTCHAs. If a verification or consent page appears, it opens interactively so you can complete it directly.</p>
+          <summary><span>How does CrossProfile compare to Google Lens, Circle to Search, PimEyes, or FaceCheck.ID?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+          <p>CrossProfile is built specifically to jump between Facebook and Instagram in one tap, handle unlimited people in waves of 6, and return ranked handles across 18+ platforms over any app. It has no subscription or trackers—you bring your own Gemini or DeepSeek API key—and it uses vision-model recognition plus public web links rather than a proprietary biometric facial database.</p>
         </details>
         <details>
-          <summary><span>How can I verify that my downloaded APK is authentic and auto-update it?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
-          <p>Every GitHub Release includes <code>SHA256SUMS.txt</code> covering both Release and Debug APKs so you can verify checksums and the signing certificate SHA-256 fingerprint with <code>apksigner</code>. Use the <strong>Add to Obtainium</strong> button to subscribe directly to GitHub Releases for automatic updates.</p>
+          <summary><span>Can CrossProfile access private accounts, bypass CAPTCHAs, or send data to a developer server?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+          <p>No. It looks up public profiles only and never attempts to solve or bypass CAPTCHAs—if a search engine asks for human verification, it opens interactively for you to complete. There is no developer server: your API key is encrypted on-device with Android Keystore <code>AES-256-GCM</code>, excluded from backups, and never logged.</p>
+        </details>
+        <details>
+          <summary><span>Is CrossProfile free and safe? How do I verify the APK and auto-update?</span><span class="faq-plus" aria-hidden="true">+</span></summary>
+          <p>Yes. CrossProfile is MIT-licensed open source, backed by 39/39 passing JVM unit tests, stripped Play metadata, and a dedicated 4,096-bit RSA release signature. Every GitHub Release publishes <code>SHA256SUMS.txt</code> so you can verify checksums and the certificate fingerprint with <code>apksigner</code>, and <strong>Obtainium</strong> keeps it automatically updated.</p>
         </details>
       </div>
     </section>

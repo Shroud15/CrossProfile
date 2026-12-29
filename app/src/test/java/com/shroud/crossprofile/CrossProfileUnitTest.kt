@@ -849,15 +849,40 @@ class CrossProfileUnitTest {
             confidence = 0.97,
             isTopMatch = true
         )
+        val wikiOnly = listOf(
+            com.shroud.crossprofile.core.model.MultiProfileMatch(
+                personName = "Alice",
+                destinationPlatform = SocialPlatform.WIKIPEDIA,
+                username = "Alice",
+                canonicalUrl = "https://en.wikipedia.org/wiki/Alice",
+                confidence = 0.96,
+                isTopMatch = true
+            )
+        )
         assertTrue(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(emptyList(), null, true))
+        // Bare Wikipedia article with zero social profiles still triggers fallback
+        assertTrue(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(wikiOnly, null, true))
         // Starting on FACEBOOK with INSTAGRAM already found -> opposite platform satisfied, NO fallback needed
         assertFalse(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igOnly, SocialPlatform.FACEBOOK, false))
         // Starting on INSTAGRAM with only INSTAGRAM found -> missing FACEBOOK, fallback IS needed
         assertTrue(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igOnly, SocialPlatform.INSTAGRAM, false))
         // Starting on INSTAGRAM with both IG and FB found -> NO fallback needed
         assertFalse(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igAndFb, SocialPlatform.INSTAGRAM, false))
-        assertTrue(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igOnly, null, true))
+        // Multi-Detection / Any-Screen mode: ANY verified social profile strictly bypasses Google/Brave!
+        assertFalse(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igOnly, null, true))
         assertFalse(com.shroud.crossprofile.osint.GlobalOsintResolver.needsSearchFallback(igAndFb, null, true))
+    }
+
+    @Test
+    fun multiDetectionParser_supportsUnlimitedPeopleWithoutSixCap() {
+        val peopleJson = (1..12).joinToString(",") { i ->
+            """{ "person_name": "Celebrity $i", "visible_username": "celeb_$i", "source_hint": "recognized celebrity photo", "confidence": 0.92 }"""
+        }
+        val raw = """{ "source_platform": "INSTAGRAM", "people": [$peopleJson] }"""
+        val parsed = JsonExtractionParser.parseFirstStageMulti(raw, SocialPlatform.INSTAGRAM, "gemini-3.5-flash-lite")
+        assertEquals(12, parsed.people.size)
+        assertEquals("Celebrity 1", parsed.people.first().personName)
+        assertEquals("Celebrity 12", parsed.people.last().personName)
     }
 
     @Test
@@ -901,5 +926,166 @@ class CrossProfileUnitTest {
         assertTrue(merged.any { it.destinationPlatform == SocialPlatform.TIKTOK && it.isTopMatch })
         assertTrue(merged.any { it.destinationPlatform == SocialPlatform.X })
         assertTrue(merged.any { it.destinationPlatform == SocialPlatform.OTHER && it.customPlatformName == "Patreon" })
+    }
+
+    @Test
+    fun pipelineStage_includesOsintToolsBeforeFallback() {
+        val wiki = com.shroud.crossprofile.core.model.PipelineStage.QUERYING_WIKIDATA
+        val pivot = com.shroud.crossprofile.core.model.PipelineStage.RUNNING_USERNAME_PIVOT
+        val fallback = com.shroud.crossprofile.core.model.PipelineStage.OPENING_BRAVE_SEARCH
+        assertTrue(wiki.stepIndex < pivot.stepIndex)
+        assertTrue(pivot.stepIndex < fallback.stepIndex)
+        assertFalse(wiki.isFallbackStage)
+        assertFalse(pivot.isFallbackStage)
+        assertTrue(fallback.isFallbackStage)
+    }
+
+    @Test
+    fun modelManager_weightedProgressTracksMultiArtifactPacksAccurately() {
+        // 178 MB model + 5 MB tokenizer + 1 KB config; at 50% of the model file overall progress should be ~48.6%
+        val wp = com.shroud.crossprofile.screening.OnDeviceModelManager.computeWeightedProgress(
+            completedBytesBefore = 0L,
+            currentCopied = 93_300_000L,
+            contentLength = 186_600_000L,
+            currentApproxBytes = 186_600_000L,
+            remainingApproxBytes = 5_201_024L
+        )
+        assertFalse(wp.isIndeterminate)
+        assertEquals(0.486f, wp.progress, 0.01f)
+        assertEquals("93.3 MB", com.shroud.crossprofile.screening.OnDeviceModelManager.formatBytes(93_300_000L))
+        assertEquals("500 KB", com.shroud.crossprofile.screening.OnDeviceModelManager.formatBytes(500_000L))
+
+        // Unknown Content-Length past approx size switches cleanly to indeterminate mode
+        val unknown = com.shroud.crossprofile.screening.OnDeviceModelManager.computeWeightedProgress(
+            completedBytesBefore = 0L,
+            currentCopied = 12_000_000L,
+            contentLength = -1L,
+            currentApproxBytes = 10_000_000L,
+            remainingApproxBytes = 0L
+        )
+        assertTrue(unknown.isIndeterminate)
+        assertEquals(12_000_000L, unknown.downloadedBytes)
+    }
+
+    @Test
+    fun modelManager_canRunScreeningRequiresActualDependencyChain() {
+        val mgr = com.shroud.crossprofile.screening.OnDeviceModelManager
+        assertFalse(mgr.canRunScreening(emptySet()))
+        assertFalse(mgr.canRunScreening(setOf("ocr_lang_english")))
+        assertFalse(mgr.canRunScreening(setOf("riidact_ner")))
+        assertFalse(mgr.canRunScreening(setOf("ppocr_v3_det")))
+        assertTrue(mgr.canRunScreening(setOf("yunet_face")))
+        assertTrue(mgr.canRunScreening(setOf("yolo11n_person")))
+        assertTrue(mgr.canRunScreening(setOf("ppocr_v3_det", "ocr_lang_english")))
+        assertFalse(mgr.canRunOcr(setOf("ocr_lang_english")))
+        assertTrue(mgr.canRunOcr(setOf("ppocr_v3_det", "ocr_lang_english")))
+    }
+
+    @Test
+    fun pipelineSnapshot_roundTripsBranchesMatchesAndStages() {
+        val original = com.shroud.crossprofile.core.model.PipelineUiState(
+            isRunning = false,
+            stage = com.shroud.crossprofile.core.model.PipelineStage.COMPLETED,
+            completedStages = setOf(
+                com.shroud.crossprofile.core.model.PipelineStage.CAPTURING_SCREEN,
+                com.shroud.crossprofile.core.model.PipelineStage.QUERYING_WIKIDATA,
+                com.shroud.crossprofile.core.model.PipelineStage.RUNNING_USERNAME_PIVOT
+            ),
+            skippedStages = setOf(
+                com.shroud.crossprofile.core.model.PipelineStage.OPENING_BRAVE_SEARCH
+            ),
+            activeProvider = AIProviderType.GEMINI,
+            activeModelId = "gemini-3.5-flash-lite",
+            sourcePlatform = SocialPlatform.FACEBOOK,
+            destinationPlatform = SocialPlatform.INSTAGRAM,
+            extractedName = "Alice",
+            identifiedUsername = "alice_ig",
+            destinationUrl = "https://www.instagram.com/alice_ig/",
+            multiMatches = listOf(
+                com.shroud.crossprofile.core.model.MultiProfileMatch(
+                    personName = "Alice",
+                    destinationPlatform = SocialPlatform.INSTAGRAM,
+                    username = "alice_ig",
+                    canonicalUrl = "https://www.instagram.com/alice_ig/",
+                    confidence = 0.97,
+                    isTopMatch = true,
+                    sourceTag = "Wikidata"
+                ),
+                com.shroud.crossprofile.core.model.MultiProfileMatch(
+                    personName = "Alice",
+                    destinationPlatform = SocialPlatform.YOUTUBE,
+                    username = "@alice_yt",
+                    canonicalUrl = "https://www.youtube.com/@alice_yt",
+                    confidence = 0.95,
+                    isTopMatch = true,
+                    sourceTag = "Wikidata"
+                )
+            ),
+            personBranches = listOf(
+                com.shroud.crossprofile.core.model.PersonBranchState(
+                    id = "0:alice",
+                    index = 0,
+                    batchIndex = 0,
+                    personName = "Alice",
+                    status = com.shroud.crossprofile.core.model.PersonBranchStatus.OSINT_DONE,
+                    wikidataHits = 2,
+                    pivotHits = 0,
+                    totalMatches = 2,
+                    tookFallbackPath = false,
+                    detail = "Resolved via OSINT"
+                )
+            ),
+            resolutionSummary = "Wikidata",
+            wikidataMatchCount = 2,
+            wikidataStatus = "2 official handles found",
+            currentBatchIndex = 0,
+            totalBatches = 1,
+            batchSize = 6
+        )
+
+        val rawJson = com.shroud.crossprofile.core.model.PipelineSnapshot.toJson(original)
+        val restored = com.shroud.crossprofile.core.model.PipelineSnapshot.fromJson(rawJson)
+        assertNotNull(restored)
+        assertEquals(com.shroud.crossprofile.core.model.PipelineStage.COMPLETED, restored?.stage)
+        assertEquals(2, restored?.multiMatches?.size)
+        assertEquals(1, restored?.personBranches?.size)
+        assertEquals(com.shroud.crossprofile.core.model.PersonBranchStatus.OSINT_DONE, restored?.personBranches?.first()?.status)
+        assertTrue(com.shroud.crossprofile.core.model.PipelineStage.OPENING_BRAVE_SEARCH in restored!!.skippedStages)
+        assertEquals("alice_ig", restored.identifiedUsername)
+    }
+
+    @Test
+    fun historyGrouping_collapsesDuplicateScreenshotRowsIntoSingleCard() {
+        val sharedThumb = "/data/user/0/com.shroud.crossprofile/files/history_thumbs/shot_1.jpg"
+        val r1 = com.shroud.crossprofile.data.db.IdentificationEntity(
+            id = 1L, personName = "Alice", sourcePlatform = "FACEBOOK",
+            destinationPlatform = "INSTAGRAM", destinationUsername = "alice_ig",
+            destinationUrl = "https://www.instagram.com/alice_ig/",
+            aiProvider = "GEMINI", modelId = "gemini-3.5-flash-lite",
+            extractionLevel = "Wikidata", confidence = 0.97, outcome = "SUCCESS",
+            thumbnailPath = sharedThumb, timestampMs = 2000L
+        )
+        val r2 = com.shroud.crossprofile.data.db.IdentificationEntity(
+            id = 2L, personName = "Alice", sourcePlatform = "FACEBOOK",
+            destinationPlatform = "YOUTUBE", destinationUsername = "@alice_yt",
+            destinationUrl = "https://www.youtube.com/@alice_yt",
+            aiProvider = "GEMINI", modelId = "gemini-3.5-flash-lite",
+            extractionLevel = "Wikidata", confidence = 0.95, outcome = "SUCCESS",
+            thumbnailPath = sharedThumb, timestampMs = 1990L
+        )
+        val r3 = com.shroud.crossprofile.data.db.IdentificationEntity(
+            id = 3L, personName = "Bob", sourcePlatform = "INSTAGRAM",
+            destinationPlatform = "FACEBOOK", destinationUsername = "bob_fb",
+            destinationUrl = "https://www.facebook.com/bob_fb/",
+            aiProvider = "GEMINI", modelId = "gemini-3.5-flash-lite",
+            extractionLevel = "Google Search", confidence = 0.88, outcome = "SUCCESS",
+            thumbnailPath = "/data/user/0/com.shroud.crossprofile/files/history_thumbs/shot_2.jpg",
+            timestampMs = 1000L
+        )
+        val groups = com.shroud.crossprofile.ui.screens.groupHistoryByScreenshot(listOf(r1, r2, r3))
+        assertEquals(2, groups.size)
+        assertEquals(2, groups[0].entries.size)
+        assertEquals(2, groups[0].pipelineState.multiMatches.size)
+        assertEquals(1, groups[1].entries.size)
     }
 }

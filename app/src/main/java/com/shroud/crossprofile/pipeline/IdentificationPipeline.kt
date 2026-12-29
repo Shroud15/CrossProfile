@@ -17,6 +17,9 @@ import com.shroud.crossprofile.core.model.DetectedPerson
 import com.shroud.crossprofile.core.model.GlobalProfileIdentificationResult
 import com.shroud.crossprofile.core.model.IdentificationOutcome
 import com.shroud.crossprofile.core.model.MultiProfileMatch
+import com.shroud.crossprofile.core.model.PersonBranchState
+import com.shroud.crossprofile.core.model.PersonBranchStatus
+import com.shroud.crossprofile.core.model.PipelineSnapshot
 import com.shroud.crossprofile.core.model.PipelineStage
 import com.shroud.crossprofile.core.model.PipelineUiState
 import com.shroud.crossprofile.core.model.SearchEngine
@@ -45,6 +48,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * OSINT-First CrossProfile pipeline (v1.1.0):
@@ -348,10 +352,25 @@ class IdentificationPipeline(
         }
     }
 
+    private fun updatePersonBranch(
+        branchId: String,
+        transform: (PersonBranchState) -> PersonBranchState
+    ) {
+        PipelineController.update { current ->
+            val updated = current.personBranches.map { b ->
+                if (b.id == branchId) transform(b) else b
+            }
+            current.copy(personBranches = updated)
+        }
+    }
+
     /**
-     * Executes Tool 1 (Wikidata) + Tool 2 (Native Kotlin Username Pivot & Link-in-Bio Crawler) FIRST.
-     * Reserves Google/Brave Search scraping + global AI Call 2 STRICTLY as a fallback when those
-     * two engines return insufficient matches.
+     * Executes Tool 1 (Wikidata) + Tool 2 (Native Kotlin Username Pivot & Link-in-Bio Crawler) FIRST
+     * in concurrent waves of [PERSON_BATCH_SIZE] (6 at a time, unlimited total people!).
+     *
+     * Strict branching: any person resolved by Tool 1 + Tool 2 BYPASSES Google/Brave completely.
+     * ONLY people whose OSINT resolution returns insufficient matches are routed to the fallback
+     * search + global AI Call 2 branch.
      */
     private suspend fun runGlobalResolutionPipeline(
         provider: AIProvider,
@@ -364,6 +383,33 @@ class IdentificationPipeline(
         val startMs = System.currentTimeMillis()
         val activeEngine = preferences.current().searchEngine
         val firstPerson = people.first()
+        val fallbackStageSet = setOf(
+            PipelineStage.OPENING_BRAVE_SEARCH,
+            PipelineStage.LOADING_RESULTS,
+            PipelineStage.SCRAPING_CONTENT,
+            PipelineStage.SENDING_TO_AI
+        )
+
+        val indexedPeople = people.mapIndexed { idx, person ->
+            IndexedPerson(
+                branchId = "$idx:${person.personName.lowercase()}",
+                index = idx,
+                batchIndex = idx / PERSON_BATCH_SIZE,
+                person = person
+            )
+        }
+        val waves = indexedPeople.chunked(PERSON_BATCH_SIZE)
+        val initialBranches = indexedPeople.map { ip ->
+            PersonBranchState(
+                id = ip.branchId,
+                index = ip.index,
+                batchIndex = ip.batchIndex,
+                personName = ip.person.personName,
+                visibleUsername = ip.person.visibleUsername,
+                status = PersonBranchStatus.QUEUED,
+                detail = if (waves.size > 1) "Wave ${ip.batchIndex + 1} queued" else "Queued…"
+            )
+        }
 
         PipelineController.update {
             it.copy(
@@ -371,69 +417,235 @@ class IdentificationPipeline(
                 extractedSourceUsername = firstPerson.visibleUsername,
                 extractionConfidence = firstPerson.confidence,
                 completedStages = it.completedStages + PipelineStage.DETECTING_PLATFORM + PipelineStage.EXTRACTING_NAME,
-                stage = PipelineStage.IDENTIFYING_USERNAME,
-                multiProgressLabel = "Checking Wikidata & native pivots (${people.size})…"
+                skippedStages = emptySet(),
+                stage = PipelineStage.QUERYING_WIKIDATA,
+                wikidataMatchCount = 0,
+                wikidataStatus = "Querying Wikidata for ${people.size} ${if (people.size == 1) "person" else "people"}…",
+                pivotMatchCount = 0,
+                pivotStatus = "Queued after Wikidata…",
+                personBranches = initialBranches,
+                currentBatchIndex = 0,
+                totalBatches = waves.size,
+                batchSize = PERSON_BATCH_SIZE,
+                multiProgressLabel = if (waves.size > 1) {
+                    "Wave 1/${waves.size} • Querying OSINT (${people.size} people total)…"
+                } else {
+                    "Tool 1 • Querying Wikidata Knowledge Graph (${people.size})…"
+                }
             )
         }
         PipelineNotificationHelper.showStep(
             context = context,
             activeStepIndex = 3,
-            title = "Checking Wikidata & Pivots",
-            detail = "Looking up ${people.joinToString { it.personName }.take(60)}…",
-            badgeText = "OSINT",
+            title = "Tool 1 • Wikidata OSINT",
+            detail = "Looking up ${people.joinToString { p -> p.personName }.take(60)}…",
+            badgeText = "Wikidata",
             ongoing = true
         )
 
-        // -------- PHASE 1: PRIMARY OSINT ENGINES (Tool 1 + Tool 2) --------
-        val primaryResolutions = people.map { person ->
-            scope.async(Dispatchers.IO) {
-                osintResolver.resolvePerson(
-                    person = person,
-                    sourcePlatform = sourcePlatform,
-                    multiMode = multiMode
-                )
-            }
-        }.awaitAll()
-
         val allMatches = mutableListOf<MultiProfileMatch>()
-        val fallbackPeople = mutableListOf<DetectedPerson>()
         var anyWikidata = false
         var anyPivot = false
+        var anyFallbackUsed = false
+        var captchaHit = false
+        val totalWikiMatches = AtomicInteger(0)
+        val totalPivotMatches = AtomicInteger(0)
+        val totalWikiDone = AtomicInteger(0)
 
-        for (res in primaryResolutions) {
-            if (res.usedWikidata) anyWikidata = true
-            if (res.usedPivot) anyPivot = true
-            allMatches.addAll(res.matches)
-            if (res.needsFallbackSearch) {
-                fallbackPeople.add(res.person)
+        for ((waveIdx, wave) in waves.withIndex()) {
+            val waveLabel = if (waves.size > 1) "Wave ${waveIdx + 1}/${waves.size} • " else ""
+            PipelineController.update { current ->
+                val waveIds = wave.map { it.branchId }.toSet()
+                current.copy(
+                    currentBatchIndex = waveIdx,
+                    stage = PipelineStage.QUERYING_WIKIDATA,
+                    multiProgressLabel = "${waveLabel}Tool 1 • Checking Wikidata (${wave.size} concurrent)…",
+                    personBranches = current.personBranches.map { b ->
+                        if (b.id in waveIds) {
+                            b.copy(status = PersonBranchStatus.OSINT_WIKIDATA, detail = "Checking Wikidata…")
+                        } else b
+                    }
+                )
+            }
+
+            // -------- PHASE 1 (THIS WAVE): CONCURRENT PRIMARY OSINT (Tool 1 + Tool 2) --------
+            val pivotStartedInWave = AtomicInteger(0)
+            val waveResolutions: List<Pair<IndexedPerson, GlobalOsintResolver.PersonResolution>> = wave.map { ip ->
+                scope.async(Dispatchers.IO) {
+                    val res = osintResolver.resolvePerson(
+                        person = ip.person,
+                        sourcePlatform = sourcePlatform,
+                        multiMode = multiMode,
+                        onWikidataDone = { _, count ->
+                            val wTotal = totalWikiMatches.addAndGet(count)
+                            val doneCount = totalWikiDone.incrementAndGet()
+                            val wStatus = if (wTotal > 0) {
+                                "$wTotal official handle${if (wTotal == 1) "" else "s"} found"
+                            } else {
+                                "No Wikidata entity matched"
+                            }
+                            updatePersonBranch(ip.branchId) { b ->
+                                b.copy(
+                                    wikidataHits = count,
+                                    status = PersonBranchStatus.OSINT_PIVOT,
+                                    detail = if (count > 0) {
+                                        "Wikidata: $count • Pivoting handles…"
+                                    } else {
+                                        "No Wikidata hit • Pivoting handles…"
+                                    }
+                                )
+                            }
+                            PipelineController.update { current ->
+                                current.copy(
+                                    wikidataMatchCount = wTotal,
+                                    wikidataStatus = wStatus,
+                                    completedStages = if (doneCount >= people.size) {
+                                        current.completedStages + PipelineStage.QUERYING_WIKIDATA
+                                    } else current.completedStages
+                                )
+                            }
+                        },
+                        onPivotStarted = { seedHandle, siteCount ->
+                            val pDetail = when {
+                                !seedHandle.isNullOrBlank() && siteCount > 0 ->
+                                    "Pivoting @$seedHandle & $siteCount site(s)…"
+                                !seedHandle.isNullOrBlank() ->
+                                    "Pivoting @$seedHandle across platforms…"
+                                siteCount > 0 ->
+                                    "Crawling $siteCount official link-in-bio page(s)…"
+                                else ->
+                                    "No seed handle — checking…"
+                            }
+                            updatePersonBranch(ip.branchId) { b ->
+                                b.copy(status = PersonBranchStatus.OSINT_PIVOT, detail = pDetail)
+                            }
+                            if (pivotStartedInWave.incrementAndGet() == 1) {
+                                PipelineController.update { current ->
+                                    current.copy(
+                                        stage = PipelineStage.RUNNING_USERNAME_PIVOT,
+                                        pivotStatus = pDetail,
+                                        multiProgressLabel = "${waveLabel}Tool 2 • Username Pivot & Link-in-Bio…"
+                                    )
+                                }
+                                PipelineNotificationHelper.showStep(
+                                    context = context,
+                                    activeStepIndex = 3,
+                                    title = "Tool 2 • Username Pivot & Link-in-Bio",
+                                    detail = pDetail,
+                                    badgeText = "Pivot",
+                                    ongoing = true
+                                )
+                            }
+                        },
+                        onPivotDone = { count ->
+                            val pTotal = totalPivotMatches.addAndGet(count)
+                            val pStatus = if (pTotal > 0) {
+                                "$pTotal match${if (pTotal == 1) "" else "es"} via pivot/link-in-bio"
+                            } else {
+                                "No extra pivot matches"
+                            }
+                            updatePersonBranch(ip.branchId) { b -> b.copy(pivotHits = count) }
+                            PipelineController.update { current ->
+                                current.copy(pivotMatchCount = pTotal, pivotStatus = pStatus)
+                            }
+                        }
+                    )
+
+                    if (!res.needsFallbackSearch) {
+                        updatePersonBranch(ip.branchId) { b ->
+                            b.copy(
+                                status = PersonBranchStatus.OSINT_DONE,
+                                totalMatches = res.matches.size,
+                                tookFallbackPath = false,
+                                detail = "Resolved via OSINT (${res.matches.size} links) — search bypassed"
+                            )
+                        }
+                    } else {
+                        updatePersonBranch(ip.branchId) { b ->
+                            b.copy(
+                                status = PersonBranchStatus.REROUTING_TO_FALLBACK,
+                                totalMatches = res.matches.size,
+                                tookFallbackPath = true,
+                                detail = "OSINT miss → routing to ${activeEngine.displayName}"
+                            )
+                        }
+                    }
+                    ip to res
+                }
+            }.awaitAll()
+
+            val waveFallbackEntries = mutableListOf<IndexedPerson>()
+            val existingMatchCountsByBranch = mutableMapOf<String, Int>()
+            for ((ip, res) in waveResolutions) {
+                if (res.usedWikidata) anyWikidata = true
+                if (res.usedPivot) anyPivot = true
+                allMatches.addAll(res.matches)
+                existingMatchCountsByBranch[ip.branchId] = res.matches.size
+                if (res.needsFallbackSearch) {
+                    waveFallbackEntries.add(ip)
+                }
+            }
+
+            // -------- PHASE 2 (THIS WAVE): STRICT FALLBACK ONLY FOR OSINT MISSES --------
+            if (waveFallbackEntries.isNotEmpty()) {
+                anyFallbackUsed = true
+                val fallbackMatches = runFallbackWebSearch(
+                    provider = provider,
+                    sourcePlatform = sourcePlatform,
+                    entries = waveFallbackEntries,
+                    existingMatchCounts = existingMatchCountsByBranch,
+                    activeEngine = activeEngine,
+                    showForeground = showForeground,
+                    waveLabel = waveLabel,
+                    onCaptcha = { captchaHit = true }
+                )
+                allMatches.addAll(fallbackMatches)
+            } else {
+                SafeLogger.i(TAG, "${waveLabel}Bypassed Brave/Google Search & AI Call 2 — OSINT satisfied all targets!")
+            }
+
+            // Stream cumulative matches after each wave so large batches stay responsive
+            val snapshotMatches = GlobalOsintResolver.normalizeAndDedupeMatches(allMatches)
+            PipelineController.update { current ->
+                current.copy(multiMatches = snapshotMatches)
             }
         }
 
+        val finalWikiCount = totalWikiMatches.get()
+        val finalPivotCount = totalPivotMatches.get()
+        PipelineController.update { current ->
+            current.copy(
+                completedStages = current.completedStages +
+                    PipelineStage.QUERYING_WIKIDATA +
+                    PipelineStage.RUNNING_USERNAME_PIVOT,
+                wikidataMatchCount = finalWikiCount,
+                wikidataStatus = if (finalWikiCount > 0) {
+                    "$finalWikiCount official handle${if (finalWikiCount == 1) "" else "s"} found"
+                } else {
+                    "No Wikidata entity matched"
+                },
+                pivotMatchCount = finalPivotCount,
+                pivotStatus = if (finalPivotCount > 0) {
+                    "$finalPivotCount match${if (finalPivotCount == 1) "" else "es"} via pivot/link-in-bio"
+                } else {
+                    "No extra pivot matches"
+                },
+                skippedStages = if (anyFallbackUsed) emptySet() else fallbackStageSet,
+                stage = if (!anyFallbackUsed) PipelineStage.IDENTIFYING_USERNAME else current.stage,
+                multiProgressLabel = if (!anyFallbackUsed) {
+                    "Resolved via OSINT — bypassed ${activeEngine.displayName} fallback"
+                } else {
+                    current.multiProgressLabel
+                }
+            )
+        }
+
+        val usedFallbackSearch = anyFallbackUsed
         SafeLogger.i(
             TAG,
-            "Primary OSINT finished in ${System.currentTimeMillis() - startMs} ms: " +
-                "matches=${allMatches.size}, wikidata=$anyWikidata, pivot=$anyPivot, " +
-                "fallbackNeeded=${fallbackPeople.size}/${people.size}"
+            "All ${waves.size} wave(s) finished in ${System.currentTimeMillis() - startMs} ms: " +
+                "matches=${allMatches.size}, wikidata=$anyWikidata, pivot=$anyPivot, fallbackUsed=$usedFallbackSearch"
         )
-
-        var captchaHit = false
-        var usedFallbackSearch = false
-
-        // -------- PHASE 2: STRICT FALLBACK (Google/Brave + Global AI Call 2) --------
-        if (fallbackPeople.isNotEmpty()) {
-            usedFallbackSearch = true
-            val fallbackMatches = runFallbackWebSearch(
-                provider = provider,
-                sourcePlatform = sourcePlatform,
-                people = fallbackPeople,
-                activeEngine = activeEngine,
-                showForeground = showForeground,
-                onCaptcha = { captchaHit = true }
-            )
-            allMatches.addAll(fallbackMatches)
-        } else {
-            SafeLogger.i(TAG, "Skipping Brave/Google Search & AI Call 2 — Tool 1/Tool 2 satisfied all targets!")
-        }
 
         // Preserve any handle directly visible on the active source screen (e.g. FB or IG)
         if (sourcePlatform != null) {
@@ -487,36 +699,24 @@ class IdentificationPipeline(
                 msg,
                 "Try again once verified or capture a clearer screenshot."
             )
+            val failedSnapshot = runCatching { PipelineSnapshot.toJson(PipelineController.state.value) }.getOrNull()
+            recordHistorySafe(
+                personName = if (people.size <= 1) firstPerson.personName else "${firstPerson.personName} + ${people.size - 1} more",
+                sourcePlatform = sourcePlatform,
+                sourceUsername = firstPerson.visibleUsername,
+                destinationPlatform = sourcePlatform?.takeIf { it.isCoreSwapPlatform }?.opposite() ?: SocialPlatform.OTHER,
+                destinationUsername = null,
+                destinationUrl = null,
+                provider = provider,
+                extractionLevel = sourceSummary,
+                confidence = 0.0,
+                outcome = IdentificationOutcome.FAILED,
+                errorSummary = msg,
+                thumbnailPath = thumbPath,
+                pipelineSnapshotJson = failedSnapshot
+            )
             PipelineNotificationHelper.showStep(context, 7, "No matches found", msg, "Done", ongoing = false, failed = true)
             return
-        }
-
-        // Persist top matches (up to 3 platforms per person, preferring opposite swap platform first)
-        matches.groupBy { it.personName.lowercase() }.values.forEach { personMatches ->
-            val topPerPlatform = personMatches.filter { it.isTopMatch }
-            val ordered = if (sourcePlatform != null && sourcePlatform.isCoreSwapPlatform) {
-                topPerPlatform.sortedBy { if (it.destinationPlatform == sourcePlatform.opposite()) 0 else it.destinationPlatform.sortOrder }
-            } else {
-                topPerPlatform.sortedBy { it.destinationPlatform.sortOrder }
-            }
-            val personObj = people.firstOrNull { it.personName.equals(personMatches.first().personName, ignoreCase = true) }
-            ordered.take(3).forEach { top ->
-                recordHistorySafe(
-                    personName = top.personName,
-                    sourcePlatform = sourcePlatform,
-                    sourceUsername = personObj?.visibleUsername,
-                    destinationPlatform = top.destinationPlatform,
-                    customPlatformName = top.customPlatformName,
-                    destinationUsername = top.username,
-                    destinationUrl = top.canonicalUrl,
-                    provider = provider,
-                    extractionLevel = top.sourceTag ?: sourceSummary,
-                    confidence = top.confidence,
-                    outcome = IdentificationOutcome.SUCCESS,
-                    errorSummary = null,
-                    thumbnailPath = thumbPath
-                )
-            }
         }
 
         val preferredDest = sourcePlatform?.takeIf { it.isCoreSwapPlatform }?.opposite()
@@ -535,6 +735,8 @@ class IdentificationPipeline(
                     add(PipelineStage.CAPTURING_SCREEN)
                     add(PipelineStage.DETECTING_PLATFORM)
                     add(PipelineStage.EXTRACTING_NAME)
+                    add(PipelineStage.QUERYING_WIKIDATA)
+                    add(PipelineStage.RUNNING_USERNAME_PIVOT)
                     if (usedFallbackSearch) {
                         add(PipelineStage.OPENING_BRAVE_SEARCH)
                         add(PipelineStage.LOADING_RESULTS)
@@ -545,6 +747,7 @@ class IdentificationPipeline(
                     add(PipelineStage.VALIDATING_DESTINATION)
                     add(PipelineStage.OPENING_PROFILE)
                 },
+                skippedStages = if (usedFallbackSearch) emptySet() else fallbackStageSet,
                 searchEngine = activeEngine,
                 identifiedUsername = primaryMatch.username,
                 destinationPlatform = primaryMatch.destinationPlatform,
@@ -557,6 +760,34 @@ class IdentificationPipeline(
                 finishedAtMs = System.currentTimeMillis()
             )
         }
+
+        // Persist EXACTLY ONE History record per screenshot run with the full pipeline snapshot
+        val finalSnapshotJson = runCatching { PipelineSnapshot.toJson(PipelineController.state.value) }.getOrNull()
+        val distinctPeople = matches.map { it.personName }.distinct()
+        val summaryPersonName = when {
+            distinctPeople.isEmpty() -> firstPerson.personName
+            distinctPeople.size == 1 -> distinctPeople.first()
+            else -> "${distinctPeople.first()} + ${distinctPeople.size - 1} more"
+        }
+        val primaryPersonObj = people.firstOrNull {
+            it.personName.equals(primaryMatch.personName, ignoreCase = true)
+        } ?: firstPerson
+        recordHistorySafe(
+            personName = summaryPersonName,
+            sourcePlatform = sourcePlatform,
+            sourceUsername = primaryPersonObj.visibleUsername,
+            destinationPlatform = primaryMatch.destinationPlatform,
+            customPlatformName = primaryMatch.customPlatformName,
+            destinationUsername = primaryMatch.username,
+            destinationUrl = primaryMatch.canonicalUrl,
+            provider = provider,
+            extractionLevel = sourceSummary,
+            confidence = primaryMatch.confidence,
+            outcome = IdentificationOutcome.SUCCESS,
+            errorSummary = null,
+            thumbnailPath = thumbPath,
+            pipelineSnapshotJson = finalSnapshotJson
+        )
 
         val singleSwapAutoOpen = sourcePlatform != null && sourcePlatform.isCoreSwapPlatform &&
             !multiMode && oppositeTop != null
@@ -601,22 +832,32 @@ class IdentificationPipeline(
         )
     }
 
+    private data class IndexedPerson(
+        val branchId: String,
+        val index: Int,
+        val batchIndex: Int,
+        val person: DetectedPerson
+    )
+
     /**
      * Runs ONE global multi-platform search query per person needing fallback (Google or Brave),
      * then sends the scraped webpage data to AI Call 2 (`identifyAllSocialProfiles`) with a
      * global system prompt extracting ALL platforms worldwide.
+     * Updates each person's branch node live as it moves from Web Search -> AI Call 2 -> Done/Failed.
      */
     private suspend fun runFallbackWebSearch(
         provider: AIProvider,
         sourcePlatform: SocialPlatform?,
-        people: List<DetectedPerson>,
+        entries: List<IndexedPerson>,
+        existingMatchCounts: Map<String, Int>,
         activeEngine: SearchEngine,
         showForeground: Boolean,
+        waveLabel: String,
         onCaptcha: () -> Unit
     ): List<MultiProfileMatch> {
-        val total = people.size
-        val tasks = people.mapIndexed { idx, person ->
-            val query = SearchQueryBuilder.buildAllSocialsQuery(person.personName, person.visibleUsername)
+        val total = entries.size
+        val tasks = entries.mapIndexed { idx, ip ->
+            val query = SearchQueryBuilder.buildAllSocialsQuery(ip.person.personName, ip.person.visibleUsername)
             BraveParallelScraper.BatchTask(
                 key = "$idx",
                 query = query,
@@ -624,7 +865,17 @@ class IdentificationPipeline(
                 destinationPlatform = null
             )
         }
-        val personByKey = people.mapIndexed { idx, p -> "$idx" to p }.toMap()
+        val entryByKey = entries.mapIndexed { idx, ip -> "$idx" to ip }.toMap()
+
+        entries.forEach { ip ->
+            updatePersonBranch(ip.branchId) { b ->
+                b.copy(
+                    status = PersonBranchStatus.FALLBACK_SEARCHING,
+                    tookFallbackPath = true,
+                    detail = "Searching ${activeEngine.displayName}…"
+                )
+            }
+        }
 
         PipelineController.update {
             it.copy(
@@ -634,14 +885,14 @@ class IdentificationPipeline(
                 searchUrl = tasks.firstOrNull()?.searchUrl,
                 completedStages = it.completedStages +
                     (if (showForeground) emptySet() else setOf(PipelineStage.OPENING_BRAVE_SEARCH)),
-                multiProgressLabel = "Fallback: searching $total via ${activeEngine.displayName}…"
+                multiProgressLabel = "${waveLabel}Fallback: searching $total via ${activeEngine.displayName}…"
             )
         }
         PipelineNotificationHelper.showStep(
             context = context,
             activeStepIndex = 4,
             title = "Fallback • ${activeEngine.displayName}",
-            detail = "Wikidata/pivots incomplete — searching all platforms…",
+            detail = "OSINT incomplete for $total — searching all platforms…",
             badgeText = "0 / $total",
             ongoing = true
         )
@@ -650,8 +901,28 @@ class IdentificationPipeline(
         var finishedCount = 0
         val pendingCaptchaTasks = mutableListOf<BraveParallelScraper.BatchTask>()
 
+        fun markFallbackFailed(taskKey: String, reason: String) {
+            val ip = entryByKey[taskKey] ?: return
+            val existing = existingMatchCounts[ip.branchId] ?: 0
+            updatePersonBranch(ip.branchId) { b ->
+                b.copy(
+                    status = if (existing > 0) PersonBranchStatus.FALLBACK_DONE else PersonBranchStatus.FAILED,
+                    totalMatches = existing,
+                    detail = reason
+                )
+            }
+        }
+
         fun enqueueGlobalAi(task: BraveParallelScraper.BatchTask, collection: SearchResultCollection) {
-            val person = personByKey[task.key] ?: return
+            val ip = entryByKey[task.key] ?: return
+            val person = ip.person
+            updatePersonBranch(ip.branchId) { b ->
+                b.copy(
+                    status = PersonBranchStatus.FALLBACK_AI,
+                    tookFallbackPath = true,
+                    detail = "AI Call 2 extracting global handles…"
+                )
+            }
             PipelineController.update {
                 it.copy(
                     stage = PipelineStage.SENDING_TO_AI,
@@ -664,7 +935,7 @@ class IdentificationPipeline(
                     searchUrl = task.searchUrl,
                     extractionDiagnostics = collection.diagnostics,
                     scrapedResultsCount = collection.results.size,
-                    multiProgressLabel = "Fallback AI ($finishedCount/$total): ${person.personName}…"
+                    multiProgressLabel = "${waveLabel}Fallback AI ($finishedCount/$total): ${person.personName}…"
                 )
             }
             aiTasks.add(
@@ -684,11 +955,27 @@ class IdentificationPipeline(
                         isUncertain = true
                     )
 
-                    JsonExtractionParser.mergeWithGlobalSupplementalCandidates(
+                    val found = JsonExtractionParser.mergeWithGlobalSupplementalCandidates(
                         aiResult = globalResult,
                         collection = collection,
                         maxTotal = 24
                     )
+                    val combined = (existingMatchCounts[ip.branchId] ?: 0) + found.size
+                    updatePersonBranch(ip.branchId) { b ->
+                        b.copy(
+                            status = if (combined > 0) PersonBranchStatus.FALLBACK_DONE else PersonBranchStatus.FAILED,
+                            fallbackHits = found.size,
+                            totalMatches = combined,
+                            detail = if (found.isNotEmpty()) {
+                                "${activeEngine.shortName} + AI found ${found.size} link(s)"
+                            } else if (combined > 0) {
+                                "Kept $combined prior OSINT match(es)"
+                            } else {
+                                "No matches found"
+                            }
+                        )
+                    }
+                    found
                 }
             )
         }
@@ -696,7 +983,10 @@ class IdentificationPipeline(
         if (showForeground) {
             var userCancelled = false
             for ((idx, task) in tasks.withIndex()) {
-                if (userCancelled) break
+                if (userCancelled) {
+                    markFallbackFailed(task.key, "Fallback cancelled")
+                    continue
+                }
                 val label = "${idx + 1}/$total"
                 val collection = runCatching {
                     executeForegroundSearch(task, label)
@@ -716,6 +1006,7 @@ class IdentificationPipeline(
 
                 finishedCount++
                 if (collection != null) enqueueGlobalAi(task, collection)
+                else markFallbackFailed(task.key, "Search returned no results")
             }
         } else {
             BraveParallelScraper.scrapeBatch(context, tasks) { outcome ->
@@ -730,6 +1021,7 @@ class IdentificationPipeline(
                     }
                     is BraveParallelScraper.TaskOutcome.Failed -> {
                         finishedCount++
+                        markFallbackFailed(outcome.task.key, "Scrape failed: ${outcome.reason.take(40)}")
                         SafeLogger.w(TAG, "Background fallback scrape failed on '${outcome.task.query}': ${outcome.reason}")
                     }
                 }
@@ -740,7 +1032,7 @@ class IdentificationPipeline(
             while (pendingCaptchaTasks.isNotEmpty() && !userCancelledVerification && guard < total) {
                 guard++
                 val verifyTask = pendingCaptchaTasks.removeAt(0)
-                val verifyPerson = personByKey[verifyTask.key]?.personName ?: verifyTask.query
+                val verifyPerson = entryByKey[verifyTask.key]?.person?.personName ?: verifyTask.query
                 PipelineNotificationHelper.showStep(
                     context = context,
                     activeStepIndex = 4,
@@ -770,6 +1062,7 @@ class IdentificationPipeline(
 
                 finishedCount++
                 if (verified != null) enqueueGlobalAi(verifyTask, verified)
+                else markFallbackFailed(verifyTask.key, "Verification cancelled")
 
                 if (pendingCaptchaTasks.isNotEmpty() && !userCancelledVerification) {
                     val retryBatch = pendingCaptchaTasks.toList()
@@ -786,11 +1079,13 @@ class IdentificationPipeline(
                             }
                             is BraveParallelScraper.TaskOutcome.Failed -> {
                                 finishedCount++
+                                markFallbackFailed(outcome.task.key, "Retry failed")
                             }
                         }
                     }
                 }
             }
+            pendingCaptchaTasks.forEach { markFallbackFailed(it.key, "Verification skipped") }
         }
 
         return aiTasks.awaitAll().flatten()
@@ -910,7 +1205,8 @@ class IdentificationPipeline(
         confidence: Double,
         outcome: IdentificationOutcome,
         errorSummary: String?,
-        thumbnailPath: String?
+        thumbnailPath: String?,
+        pipelineSnapshotJson: String? = null
     ) {
         val destKey = if (destinationPlatform == SocialPlatform.OTHER && !customPlatformName.isNullOrBlank()) {
             "OTHER:$customPlatformName"
@@ -932,7 +1228,8 @@ class IdentificationPipeline(
                 confidence = confidence,
                 outcome = outcome,
                 errorSummary = errorSummary,
-                thumbnailPath = thumbnailPath
+                thumbnailPath = thumbnailPath,
+                pipelineSnapshotJson = pipelineSnapshotJson
             )
         }.onFailure { SafeLogger.w(TAG, "Failed to persist history entry: ${it.message}") }
     }
@@ -947,6 +1244,7 @@ class IdentificationPipeline(
 
     companion object {
         private const val TAG = "IdentificationPipeline"
+        private const val PERSON_BATCH_SIZE = 6
         private const val AI_CALL_TIMEOUT_MS = 32_000L
         private const val SEARCH_TIMEOUT_MS = 45_000L
         private const val CAPTCHA_MAX_WAIT_MS = 5 * 60_000L

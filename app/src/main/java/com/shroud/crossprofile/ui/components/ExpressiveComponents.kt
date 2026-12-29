@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +65,7 @@ fun StatusPill(
                 color = contentColor,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -100,6 +102,7 @@ fun ExpressiveSettingCard(
     subtitle: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
     badgeText: String? = null,
     badgePositive: Boolean = true,
     iconContainerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
@@ -108,10 +111,14 @@ fun ExpressiveSettingCard(
 ) {
     Card(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        enabled = enabled,
+        modifier = modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.5f),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
         )
     ) {
         Row(
@@ -137,14 +144,18 @@ fun ExpressiveSettingCard(
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = title,
+                        modifier = Modifier.weight(1f, fill = false),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (badgeText != null) {
                         StatusPill(
@@ -228,13 +239,15 @@ fun DirectionBadge(
 fun StageStatusDot(
     isDone: Boolean,
     isActive: Boolean,
-    isFailed: Boolean
+    isFailed: Boolean,
+    isSkipped: Boolean = false
 ) {
     val bg by animateColorAsState(
         targetValue = when {
             isFailed -> MaterialTheme.colorScheme.errorContainer
             isDone -> MaterialTheme.colorScheme.secondaryContainer
             isActive -> MaterialTheme.colorScheme.primaryContainer
+            isSkipped -> MaterialTheme.colorScheme.surfaceContainerLow
             else -> MaterialTheme.colorScheme.surfaceContainerHighest
         },
         label = "stageDotBg"
@@ -244,6 +257,7 @@ fun StageStatusDot(
             isFailed -> MaterialTheme.colorScheme.onErrorContainer
             isDone -> MaterialTheme.colorScheme.onSecondaryContainer
             isActive -> MaterialTheme.colorScheme.onPrimaryContainer
+            isSkipped -> MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)
             else -> MaterialTheme.colorScheme.outline
         },
         label = "stageDotFg"

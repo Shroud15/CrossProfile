@@ -1,6 +1,9 @@
 package com.shroud.crossprofile.core.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /**
  * Supported social media & public profile platforms for worldwide discovery.
@@ -374,20 +377,28 @@ enum class PipelineStage(val stepIndex: Int, val label: String, val detail: Stri
     CAPTURING_SCREEN(1, "Capturing screen", "Acquiring current screenshot via MediaProjection or Accessibility…"),
     DETECTING_PLATFORM(2, "Detecting active app", "Checking whether Facebook, Instagram, or another app is active…"),
     EXTRACTING_NAME(3, "Identifying people", "Sending screenshot to the selected AI provider (Call 1)…"),
-    OPENING_BRAVE_SEARCH(4, "Opening search browser", "Fallback: launching embedded browser to search all social handles…"),
-    LOADING_RESULTS(5, "Loading search results", "Fallback: waiting for search page and dynamic scripts to finish…"),
-    SCRAPING_CONTENT(6, "Scraping rendered content", "Fallback: running multi-level HTML, DOM, and visual extraction…"),
-    SENDING_TO_AI(7, "Sending scraped results to AI", "Fallback: sending scraped search results to the same AI provider (Call 2)…"),
-    IDENTIFYING_USERNAME(8, "Matching social profiles", "Ranking verified handles across all platforms…"),
-    VALIDATING_DESTINATION(9, "Validating destination", "Checking username format, URL scheme, hostname, and path safety…"),
-    OPENING_PROFILE(10, "Opening profile", "Launching the destination app (or browser fallback)…"),
-    COMPLETED(11, "Profiles ready", "Matching social profiles identified."),
-    AWAITING_USER_CAPTCHA(5, "Verification required", "Search engine requested human verification. Complete it directly in the embedded browser to continue."),
-    FAILED(12, "Identification failed", "See diagnostics below for details and recovery options."),
-    CANCELLED(13, "Cancelled", "Workflow cancelled and temporary data cleared.");
+    QUERYING_WIKIDATA(4, "Wikidata Knowledge Graph", "Tool 1: looking up official verified social handles on Wikidata…"),
+    RUNNING_USERNAME_PIVOT(5, "Username Pivot & Link-in-Bio", "Tool 2: pivoting handles across platforms & crawling rel=\"me\" / Linktree…"),
+    OPENING_BRAVE_SEARCH(6, "Opening search browser (Fallback)", "Fallback: launching embedded browser to search all social handles…"),
+    LOADING_RESULTS(7, "Loading search results (Fallback)", "Fallback: waiting for search page and dynamic scripts to finish…"),
+    SCRAPING_CONTENT(8, "Scraping rendered content (Fallback)", "Fallback: running multi-level HTML, DOM, and visual extraction…"),
+    SENDING_TO_AI(9, "Sending scraped results to AI (Fallback)", "Fallback: sending scraped search results to the same AI provider (Call 2)…"),
+    IDENTIFYING_USERNAME(10, "Matching social profiles", "Ranking verified handles across all platforms…"),
+    VALIDATING_DESTINATION(11, "Validating destination", "Checking username format, URL scheme, hostname, and path safety…"),
+    OPENING_PROFILE(12, "Opening profile", "Launching the destination app (or results bubble)…"),
+    COMPLETED(13, "Profiles ready", "Matching social profiles identified."),
+    AWAITING_USER_CAPTCHA(7, "Verification required", "Search engine requested human verification. Complete it directly in the embedded browser to continue."),
+    FAILED(14, "Identification failed", "See diagnostics below for details and recovery options."),
+    CANCELLED(15, "Cancelled", "Workflow cancelled and temporary data cleared.");
+
+    val isFallbackStage: Boolean
+        get() = this == OPENING_BRAVE_SEARCH ||
+            this == LOADING_RESULTS ||
+            this == SCRAPING_CONTENT ||
+            this == SENDING_TO_AI
 
     fun labelFor(engine: SearchEngine): String = when (this) {
-        OPENING_BRAVE_SEARCH -> "Opening ${engine.displayName}"
+        OPENING_BRAVE_SEARCH -> "Opening ${engine.displayName} (Fallback)"
         else -> label
     }
 
@@ -490,6 +501,7 @@ data class GlobalProfileIdentificationResult(
 /**
  * A verified match collected during identification, displayed in the squircle results bubble.
  */
+@Serializable
 data class MultiProfileMatch(
     val personName: String,
     val destinationPlatform: SocialPlatform,
@@ -696,6 +708,7 @@ data class PipelineUiState(
     val isRunning: Boolean = false,
     val stage: PipelineStage = PipelineStage.IDLE,
     val completedStages: Set<PipelineStage> = emptySet(),
+    val skippedStages: Set<PipelineStage> = emptySet(),
     val triggerSource: TriggerSource? = null,
     val activeProvider: AIProviderType? = null,
     val activeModelId: String? = null,
@@ -721,11 +734,216 @@ data class PipelineUiState(
     val multiMatches: List<MultiProfileMatch> = emptyList(),
     val multiProgressLabel: String? = null,
     val resolutionSummary: String? = null,
+    val wikidataMatchCount: Int = 0,
+    val wikidataStatus: String? = null,
+    val pivotMatchCount: Int = 0,
+    val pivotStatus: String? = null,
+    val personBranches: List<PersonBranchState> = emptyList(),
+    val currentBatchIndex: Int = 0,
+    val totalBatches: Int = 0,
+    val batchSize: Int = 6,
     val startedAtMs: Long = 0L,
     val finishedAtMs: Long = 0L
 ) {
     val canOpenDestination: Boolean
         get() = !destinationUrl.isNullOrBlank() && identifiedUsername != null
+}
+
+/**
+ * Live per-person status along CrossProfile's branching OSINT-vs-Fallback pipeline.
+ */
+@Serializable
+enum class PersonBranchStatus(val label: String) {
+    QUEUED("Queued"),
+    OSINT_WIKIDATA("Wikidata"),
+    OSINT_PIVOT("Pivot / Bio"),
+    OSINT_DONE("OSINT Direct"),
+    REROUTING_TO_FALLBACK("OSINT miss → Fallback"),
+    FALLBACK_SEARCHING("Web Search"),
+    FALLBACK_AI("AI Call 2"),
+    FALLBACK_DONE("Fallback Done"),
+    FAILED("No Match")
+}
+
+/**
+ * State snapshot for one detected person's independent branch in the dynamic pipeline diagram.
+ */
+@Serializable
+data class PersonBranchState(
+    val id: String,
+    val index: Int,
+    val batchIndex: Int,
+    val personName: String,
+    val visibleUsername: String? = null,
+    val status: PersonBranchStatus = PersonBranchStatus.QUEUED,
+    val wikidataHits: Int = 0,
+    val pivotHits: Int = 0,
+    val fallbackHits: Int = 0,
+    val totalMatches: Int = 0,
+    val tookFallbackPath: Boolean = false,
+    val detail: String = "Queued…"
+) {
+    val isTerminal: Boolean
+        get() = status == PersonBranchStatus.OSINT_DONE ||
+            status == PersonBranchStatus.FALLBACK_DONE ||
+            status == PersonBranchStatus.FAILED
+
+    val isOsintActive: Boolean
+        get() = status == PersonBranchStatus.OSINT_WIKIDATA ||
+            status == PersonBranchStatus.OSINT_PIVOT
+
+    val isFallbackActive: Boolean
+        get() = status == PersonBranchStatus.REROUTING_TO_FALLBACK ||
+            status == PersonBranchStatus.FALLBACK_SEARCHING ||
+            status == PersonBranchStatus.FALLBACK_AI
+}
+
+/**
+ * Compact persisted snapshot of a completed/failed pipeline run, stored in Room History
+ * so tapping a History card opens the exact same live-style Pipeline screen (diagram, OSINT
+ * counts, all discovered profiles/usernames, diagnostics, and 12-stage timeline).
+ */
+@Serializable
+data class PipelineSnapshot(
+    val stage: String = PipelineStage.COMPLETED.name,
+    val completedStages: List<String> = emptyList(),
+    val skippedStages: List<String> = emptyList(),
+    val triggerSource: String? = null,
+    val activeProvider: String? = null,
+    val activeModelId: String? = null,
+    val sourcePlatform: String? = null,
+    val destinationPlatform: String? = null,
+    val extractedName: String? = null,
+    val extractedSourceUsername: String? = null,
+    val extractionConfidence: Double? = null,
+    val searchQuery: String? = null,
+    val searchUrl: String? = null,
+    val searchEngine: String = SearchEngine.BRAVE.name,
+    val scrapedResultsCount: Int = 0,
+    val identifiedUsername: String? = null,
+    val identificationConfidence: Double? = null,
+    val identificationReason: String? = null,
+    val destinationUrl: String? = null,
+    val errorTitle: String? = null,
+    val errorMessage: String? = null,
+    val errorRecoverableHint: String? = null,
+    val multiMatches: List<MultiProfileMatch> = emptyList(),
+    val resolutionSummary: String? = null,
+    val wikidataMatchCount: Int = 0,
+    val wikidataStatus: String? = null,
+    val pivotMatchCount: Int = 0,
+    val pivotStatus: String? = null,
+    val personBranches: List<PersonBranchState> = emptyList(),
+    val currentBatchIndex: Int = 0,
+    val totalBatches: Int = 0,
+    val batchSize: Int = 6,
+    val startedAtMs: Long = 0L,
+    val finishedAtMs: Long = 0L
+) {
+    fun toUiState(): PipelineUiState {
+        val parsedStage = runCatching { PipelineStage.valueOf(stage) }.getOrDefault(PipelineStage.COMPLETED)
+        val parsedEngine = runCatching { SearchEngine.valueOf(searchEngine) }.getOrDefault(SearchEngine.BRAVE)
+        val parsedTrigger = triggerSource?.let { raw -> runCatching { TriggerSource.valueOf(raw) }.getOrNull() }
+        val parsedProvider = activeProvider?.let { raw -> runCatching { AIProviderType.valueOf(raw) }.getOrNull() }
+        val parsedSrc = sourcePlatform?.let { raw -> SocialPlatform.fromString(raw) }
+        val parsedDst = destinationPlatform?.let { raw -> SocialPlatform.fromString(raw) }
+        val completed = completedStages.mapNotNull { raw ->
+            runCatching { PipelineStage.valueOf(raw) }.getOrNull()
+        }.toSet()
+        val skipped = skippedStages.mapNotNull { raw ->
+            runCatching { PipelineStage.valueOf(raw) }.getOrNull()
+        }.toSet()
+
+        return PipelineUiState(
+            isRunning = false,
+            stage = parsedStage,
+            completedStages = completed,
+            skippedStages = skipped,
+            triggerSource = parsedTrigger,
+            activeProvider = parsedProvider,
+            activeModelId = activeModelId,
+            sourcePlatform = parsedSrc,
+            destinationPlatform = parsedDst,
+            extractedName = extractedName,
+            extractedSourceUsername = extractedSourceUsername,
+            extractionConfidence = extractionConfidence,
+            searchQuery = searchQuery,
+            searchUrl = searchUrl,
+            searchEngine = parsedEngine,
+            scrapedResultsCount = scrapedResultsCount,
+            identifiedUsername = identifiedUsername,
+            identificationConfidence = identificationConfidence,
+            identificationReason = identificationReason,
+            destinationUrl = destinationUrl,
+            errorTitle = errorTitle,
+            errorMessage = errorMessage,
+            errorRecoverableHint = errorRecoverableHint,
+            multiMatches = multiMatches,
+            resolutionSummary = resolutionSummary,
+            wikidataMatchCount = wikidataMatchCount,
+            wikidataStatus = wikidataStatus,
+            pivotMatchCount = pivotMatchCount,
+            pivotStatus = pivotStatus,
+            personBranches = personBranches,
+            currentBatchIndex = currentBatchIndex,
+            totalBatches = totalBatches,
+            batchSize = batchSize,
+            startedAtMs = startedAtMs,
+            finishedAtMs = finishedAtMs
+        )
+    }
+
+    companion object {
+        private val codec = Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+
+        fun fromUiState(state: PipelineUiState): PipelineSnapshot = PipelineSnapshot(
+            stage = state.stage.name,
+            completedStages = state.completedStages.map { it.name },
+            skippedStages = state.skippedStages.map { it.name },
+            triggerSource = state.triggerSource?.name,
+            activeProvider = state.activeProvider?.name,
+            activeModelId = state.activeModelId,
+            sourcePlatform = state.sourcePlatform?.name,
+            destinationPlatform = state.destinationPlatform?.name,
+            extractedName = state.extractedName,
+            extractedSourceUsername = state.extractedSourceUsername,
+            extractionConfidence = state.extractionConfidence,
+            searchQuery = state.searchQuery,
+            searchUrl = state.searchUrl,
+            searchEngine = state.searchEngine.name,
+            scrapedResultsCount = state.scrapedResultsCount,
+            identifiedUsername = state.identifiedUsername,
+            identificationConfidence = state.identificationConfidence,
+            identificationReason = state.identificationReason,
+            destinationUrl = state.destinationUrl,
+            errorTitle = state.errorTitle,
+            errorMessage = state.errorMessage,
+            errorRecoverableHint = state.errorRecoverableHint,
+            multiMatches = state.multiMatches,
+            resolutionSummary = state.resolutionSummary,
+            wikidataMatchCount = state.wikidataMatchCount,
+            wikidataStatus = state.wikidataStatus,
+            pivotMatchCount = state.pivotMatchCount,
+            pivotStatus = state.pivotStatus,
+            personBranches = state.personBranches,
+            currentBatchIndex = state.currentBatchIndex,
+            totalBatches = state.totalBatches,
+            batchSize = state.batchSize,
+            startedAtMs = state.startedAtMs,
+            finishedAtMs = state.finishedAtMs
+        )
+
+        fun toJson(state: PipelineUiState): String =
+            codec.encodeToString(fromUiState(state))
+
+        fun fromJson(raw: String?): PipelineUiState? {
+            if (raw.isNullOrBlank()) return null
+            return runCatching { codec.decodeFromString<PipelineSnapshot>(raw).toUiState() }.getOrNull()
+        }
+    }
 }
 
 /**

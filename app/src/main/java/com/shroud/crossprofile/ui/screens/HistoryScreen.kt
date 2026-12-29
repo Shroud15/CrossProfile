@@ -21,23 +21,17 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -68,7 +62,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.shroud.crossprofile.CrossProfileApp
+import com.shroud.crossprofile.core.model.AIProviderType
 import com.shroud.crossprofile.core.model.IdentificationOutcome
+import com.shroud.crossprofile.core.model.MultiProfileMatch
+import com.shroud.crossprofile.core.model.PersonBranchState
+import com.shroud.crossprofile.core.model.PersonBranchStatus
+import com.shroud.crossprofile.core.model.PipelineSnapshot
+import com.shroud.crossprofile.core.model.PipelineStage
+import com.shroud.crossprofile.core.model.PipelineUiState
 import com.shroud.crossprofile.core.model.SocialPlatform
 import com.shroud.crossprofile.core.preferences.UserPreferences
 import com.shroud.crossprofile.core.util.ImageUtils
@@ -85,6 +86,181 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * One collapsed History card representing an entire screenshot run (collapsing legacy multi-row
+ * entries that share the same [IdentificationEntity.thumbnailPath] into a single card).
+ */
+data class HistoryRunGroup(
+    val key: String,
+    val primary: IdentificationEntity,
+    val entries: List<IdentificationEntity>,
+    val pipelineState: PipelineUiState
+)
+
+/**
+ * Groups Room history rows so each screenshot produces EXACTLY ONE card (newest first).
+ * Rows without a thumbnail remain individual cards keyed by database row ID.
+ */
+fun groupHistoryByScreenshot(entries: List<IdentificationEntity>): List<HistoryRunGroup> {
+    if (entries.isEmpty()) return emptyList()
+    val grouped = LinkedHashMap<String, MutableList<IdentificationEntity>>()
+    entries.sortedByDescending { it.timestampMs }.forEach { entry ->
+        val key = entry.thumbnailPath?.takeIf { it.isNotBlank() } ?: "id:${entry.id}"
+        grouped.getOrPut(key) { mutableListOf() }.add(entry)
+    }
+    return grouped.map { (key, rows) ->
+        val primary = rows.firstOrNull { !it.pipelineSnapshotJson.isNullOrBlank() } ?: rows.first()
+        val uiState = buildPipelineUiStateForGroup(primary, rows)
+        HistoryRunGroup(
+            key = key,
+            primary = primary,
+            entries = rows,
+            pipelineState = uiState
+        )
+    }
+}
+
+/**
+ * Reconstructs a full [PipelineUiState] for a History card: uses the exact saved JSON snapshot
+ * when available (v3+), or cleanly synthesizes one from grouped legacy rows (pre-v3).
+ */
+fun buildPipelineUiStateForGroup(
+    primary: IdentificationEntity,
+    rows: List<IdentificationEntity>
+): PipelineUiState {
+    PipelineSnapshot.fromJson(primary.pipelineSnapshotJson)?.let { return it }
+
+    val (srcP, _) = SocialPlatform.parseStorageKey(primary.sourcePlatform)
+    val (dstP, _) = SocialPlatform.parseStorageKey(primary.destinationPlatform)
+    val provider = runCatching { AIProviderType.valueOf(primary.aiProvider) }.getOrNull()
+    val outcome = runCatching { IdentificationOutcome.valueOf(primary.outcome) }.getOrDefault(IdentificationOutcome.SUCCESS)
+    val isFailed = outcome == IdentificationOutcome.FAILED
+
+    val synthesizedMatches = rows.mapNotNull { row ->
+        val (rowDst, rowCustom) = SocialPlatform.parseStorageKey(row.destinationPlatform)
+        val rawUser = row.destinationUsername?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        val url = row.destinationUrl?.takeIf { it.isNotBlank() }
+            ?: UsernameValidator.validateAndBuild(rawUser, rowDst)?.canonicalUrl
+            ?: return@mapNotNull null
+        MultiProfileMatch(
+            personName = row.personName,
+            destinationPlatform = rowDst,
+            customPlatformName = rowCustom,
+            username = rawUser,
+            canonicalUrl = url,
+            confidence = row.confidence,
+            reason = row.extractionLevel?.let { "Saved via $it" },
+            isTopMatch = true,
+            sourceTag = row.extractionLevel
+        )
+    }.distinctBy { "${it.personName.lowercase()}|${it.platformStorageKey()}|${it.username.lowercase()}" }
+
+    val distinctPeople = rows.map { it.personName }.distinct()
+    val usedFallback = rows.any {
+        val tag = it.extractionLevel.orEmpty()
+        tag.contains("Google", ignoreCase = true) || tag.contains("Brave", ignoreCase = true)
+    }
+    val usedWiki = rows.any { it.extractionLevel.orEmpty().contains("Wikidata", ignoreCase = true) }
+    val usedPivot = rows.any {
+        val tag = it.extractionLevel.orEmpty()
+        tag.contains("Pivot", ignoreCase = true) || tag.contains("Link-in-Bio", ignoreCase = true)
+    }
+
+    val fallbackSet = setOf(
+        PipelineStage.OPENING_BRAVE_SEARCH,
+        PipelineStage.LOADING_RESULTS,
+        PipelineStage.SCRAPING_CONTENT,
+        PipelineStage.SENDING_TO_AI
+    )
+    val completed = buildSet {
+        add(PipelineStage.CAPTURING_SCREEN)
+        add(PipelineStage.DETECTING_PLATFORM)
+        add(PipelineStage.EXTRACTING_NAME)
+        add(PipelineStage.QUERYING_WIKIDATA)
+        add(PipelineStage.RUNNING_USERNAME_PIVOT)
+        if (usedFallback) addAll(fallbackSet)
+        if (!isFailed) {
+            add(PipelineStage.IDENTIFYING_USERNAME)
+            add(PipelineStage.VALIDATING_DESTINATION)
+            add(PipelineStage.OPENING_PROFILE)
+        }
+    }
+
+    val synthesizedBranches = distinctPeople.mapIndexed { idx, name ->
+        val personMatches = synthesizedMatches.filter { it.personName.equals(name, ignoreCase = true) }
+        val personTookFallback = rows
+            .filter { it.personName.equals(name, ignoreCase = true) }
+            .any {
+                val tag = it.extractionLevel.orEmpty()
+                tag.contains("Google", ignoreCase = true) || tag.contains("Brave", ignoreCase = true)
+            }
+        val wikiCount = personMatches.count { it.sourceTag.orEmpty().contains("Wikidata", ignoreCase = true) }
+        val pivotCount = personMatches.count {
+            val tag = it.sourceTag.orEmpty()
+            tag.contains("Pivot", ignoreCase = true) || tag.contains("Link-in-Bio", ignoreCase = true)
+        }
+        val fbCount = personMatches.count {
+            val tag = it.sourceTag.orEmpty()
+            tag.contains("Google", ignoreCase = true) || tag.contains("Brave", ignoreCase = true)
+        }
+        PersonBranchState(
+            id = "$idx:${name.lowercase()}",
+            index = idx,
+            batchIndex = idx / 6,
+            personName = name,
+            visibleUsername = rows.firstOrNull { it.personName.equals(name, ignoreCase = true) }?.sourceUsername,
+            status = when {
+                personMatches.isEmpty() -> PersonBranchStatus.FAILED
+                personTookFallback -> PersonBranchStatus.FALLBACK_DONE
+                else -> PersonBranchStatus.OSINT_DONE
+            },
+            wikidataHits = wikiCount,
+            pivotHits = pivotCount,
+            fallbackHits = fbCount,
+            totalMatches = personMatches.size,
+            tookFallbackPath = personTookFallback,
+            detail = if (personMatches.isEmpty()) {
+                primary.errorSummary ?: "No matches saved"
+            } else if (personTookFallback) {
+                "Saved ${personMatches.size} link(s) via fallback search"
+            } else {
+                "Saved ${personMatches.size} link(s) via OSINT"
+            }
+        )
+    }
+
+    return PipelineUiState(
+        isRunning = false,
+        stage = if (isFailed) PipelineStage.FAILED else PipelineStage.COMPLETED,
+        completedStages = completed,
+        skippedStages = if (usedFallback) emptySet() else fallbackSet,
+        activeProvider = provider,
+        activeModelId = primary.modelId,
+        sourcePlatform = srcP,
+        destinationPlatform = dstP,
+        extractedName = primary.personName,
+        extractedSourceUsername = primary.sourceUsername,
+        extractionConfidence = primary.confidence,
+        identifiedUsername = primary.destinationUsername,
+        identificationConfidence = primary.confidence,
+        destinationUrl = primary.destinationUrl,
+        errorTitle = if (isFailed) "Identification failed" else null,
+        errorMessage = primary.errorSummary,
+        multiMatches = synthesizedMatches,
+        resolutionSummary = primary.extractionLevel,
+        wikidataMatchCount = if (usedWiki) synthesizedBranches.sumOf { it.wikidataHits } else 0,
+        wikidataStatus = if (usedWiki) "Matched via Wikidata" else "No Wikidata entity matched",
+        pivotMatchCount = if (usedPivot) synthesizedBranches.sumOf { it.pivotHits } else 0,
+        pivotStatus = if (usedPivot) "Matched via Username Pivot / Link-in-Bio" else "No extra pivot matches",
+        personBranches = synthesizedBranches,
+        currentBatchIndex = 0,
+        totalBatches = if (synthesizedBranches.isEmpty()) 0 else ((synthesizedBranches.size - 1) / 6) + 1,
+        batchSize = 6,
+        startedAtMs = primary.timestampMs,
+        finishedAtMs = primary.timestampMs
+    )
+}
+
 @Composable
 fun HistoryScreen(app: CrossProfileApp) {
     val context = LocalContext.current
@@ -92,14 +268,16 @@ fun HistoryScreen(app: CrossProfileApp) {
     val prefs by app.preferences.preferencesFlow.collectAsState(initial = UserPreferences())
     var searchQuery by remember { mutableStateOf("") }
     var showClearDialog by remember { mutableStateOf(false) }
-    var openedEntry by remember { mutableStateOf<IdentificationEntity?>(null) }
+    var openedGroup by remember { mutableStateOf<HistoryRunGroup?>(null) }
     var fullScreenEntry by remember { mutableStateOf<IdentificationEntity?>(null) }
 
     val entries by remember(searchQuery) {
         app.historyRepository.search(searchQuery)
     }.collectAsState(initial = emptyList())
 
-    val reopenEntry: (IdentificationEntity) -> Unit = { item ->
+    val groups = remember(entries) { groupHistoryByScreenshot(entries) }
+
+    val reopenPrimary: (IdentificationEntity) -> Unit = { item ->
         val (dst, _) = SocialPlatform.parseStorageKey(item.destinationPlatform)
         val user = item.destinationUsername
         val url = item.destinationUrl
@@ -118,7 +296,7 @@ fun HistoryScreen(app: CrossProfileApp) {
             confirmButton = {
                 TextButton(onClick = {
                     fullScreenEntry = null
-                    openedEntry = null
+                    openedGroup = null
                     scope.launch {
                         app.historyRepository.clearAll()
                         withContext(Dispatchers.IO) {
@@ -136,25 +314,45 @@ fun HistoryScreen(app: CrossProfileApp) {
         )
     }
 
-    openedEntry?.let { entry ->
-        HistoryEntryDetailDialog(
-            entry = entry,
-            onDismiss = {
+    // Opens the EXACT same full Pipeline screen (diagram, OSINT counts, all usernames, diagnostics, timeline)
+    openedGroup?.let { group ->
+        Dialog(
+            onDismissRequest = {
                 fullScreenEntry = null
-                openedEntry = null
+                openedGroup = null
             },
-            onOpenScreenshot = {
-                if (!entry.thumbnailPath.isNullOrBlank()) {
-                    fullScreenEntry = entry
-                }
-            },
-            onReopen = { reopenEntry(entry) },
-            onDelete = {
-                fullScreenEntry = null
-                openedEntry = null
-                scope.launch { app.historyRepository.deleteEntrySafely(entry) }
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+                color = MaterialTheme.colorScheme.background
+            ) {
+                PipelineDetailContent(
+                    app = app,
+                    state = group.pipelineState,
+                    prefs = prefs,
+                    title = "Saved Pipeline",
+                    thumbnailPath = group.primary.thumbnailPath,
+                    onOpenScreenshot = {
+                        if (!group.primary.thumbnailPath.isNullOrBlank()) {
+                            fullScreenEntry = group.primary
+                        }
+                    },
+                    onDeleteHistory = {
+                        fullScreenEntry = null
+                        openedGroup = null
+                        scope.launch { app.historyRepository.deleteGroupSafely(group.entries) }
+                    },
+                    onBack = {
+                        fullScreenEntry = null
+                        openedGroup = null
+                    }
+                )
             }
-        )
+        }
     }
 
     fullScreenEntry?.let { entry ->
@@ -181,12 +379,12 @@ fun HistoryScreen(app: CrossProfileApp) {
                         style = MaterialTheme.typography.headlineLarge
                     )
                     Text(
-                        text = "Saved screenshots & search metadata — stored locally, excluded from backups.",
+                        text = "One card per screenshot — tap to open its full pipeline & all usernames.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                if (entries.isNotEmpty()) {
+                if (groups.isNotEmpty()) {
                     IconButton(onClick = { showClearDialog = true }) {
                         Icon(
                             CrossProfileIcons.DeleteSweep,
@@ -210,7 +408,7 @@ fun HistoryScreen(app: CrossProfileApp) {
             )
         }
 
-        if (entries.isEmpty()) {
+        if (groups.isEmpty()) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -239,17 +437,17 @@ fun HistoryScreen(app: CrossProfileApp) {
                 }
             }
         } else {
-            items(entries, key = { it.id }) { item ->
-                HistoryEntryCard(
-                    entry = item,
-                    onOpenCard = { openedEntry = item },
-                    onReopen = { reopenEntry(item) },
+            items(groups, key = { it.key }) { group ->
+                HistoryRunCard(
+                    group = group,
+                    onOpenCard = { openedGroup = group },
+                    onReopen = { reopenPrimary(group.primary) },
                     onDelete = {
-                        if (openedEntry?.id == item.id) {
+                        if (openedGroup?.key == group.key) {
                             fullScreenEntry = null
-                            openedEntry = null
+                            openedGroup = null
                         }
-                        scope.launch { app.historyRepository.deleteEntrySafely(item) }
+                        scope.launch { app.historyRepository.deleteGroupSafely(group.entries) }
                     }
                 )
             }
@@ -260,12 +458,14 @@ fun HistoryScreen(app: CrossProfileApp) {
 }
 
 @Composable
-private fun HistoryEntryCard(
-    entry: IdentificationEntity,
+private fun HistoryRunCard(
+    group: HistoryRunGroup,
     onOpenCard: () -> Unit,
     onReopen: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val entry = group.primary
+    val state = group.pipelineState
     val (srcPlat, srcCust) = SocialPlatform.parseStorageKey(entry.sourcePlatform)
     val (dstPlat, dstCust) = SocialPlatform.parseStorageKey(entry.destinationPlatform)
     val srcShort = srcCust?.take(4)?.uppercase() ?: srcPlat.shortName
@@ -274,6 +474,10 @@ private fun HistoryEntryCard(
     val dateFormatter = remember { SimpleDateFormat("MMM d, yyyy • HH:mm", Locale.getDefault()) }
     val timestamp = remember(entry.timestampMs, dateFormatter) { dateFormatter.format(Date(entry.timestampMs)) }
     val canReopen = !entry.destinationUrl.isNullOrBlank() && !entry.destinationUsername.isNullOrBlank()
+    val matchCount = state.multiMatches.size
+    val peopleCount = state.personBranches.size.coerceAtLeast(
+        state.multiMatches.map { it.personName.lowercase() }.distinct().size
+    )
 
     Card(
         onClick = onOpenCard,
@@ -346,14 +550,24 @@ private fun HistoryEntryCard(
 
             Spacer(Modifier.height(6.dp))
 
-            if (!entry.destinationUsername.isNullOrBlank()) {
-                Text(
-                    text = "Destination: @${entry.destinationUsername}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            Text(
+                text = buildString {
+                    if (matchCount > 0) append("$matchCount ${if (matchCount == 1) "profile" else "profiles"}")
+                    if (peopleCount > 1) {
+                        if (isNotEmpty()) append(" • ")
+                        append("$peopleCount people")
+                    }
+                    if (!entry.destinationUsername.isNullOrBlank()) {
+                        if (isNotEmpty()) append(" • ")
+                        append("Top: @${entry.destinationUsername}")
+                    }
+                }.ifBlank { "Tap to inspect saved pipeline" },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
             Text(
                 text = "${entry.aiProvider} (${entry.modelId}) • ${(entry.confidence * 100).toInt()}% confidence",
                 style = MaterialTheme.typography.bodySmall,
@@ -361,7 +575,7 @@ private fun HistoryEntryCard(
             )
             entry.extractionLevel?.let {
                 Text(
-                    text = "Extraction: $it",
+                    text = "Via: $it",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline
                 )
@@ -384,7 +598,7 @@ private fun HistoryEntryCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = timestamp,
+                    text = "$timestamp • Tap for full pipeline",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline
                 )
@@ -399,7 +613,7 @@ private fun HistoryEntryCard(
                     IconButton(onClick = onDelete) {
                         Icon(
                             Icons.Rounded.Delete,
-                            contentDescription = "Delete entry",
+                            contentDescription = "Delete saved run",
                             tint = MaterialTheme.colorScheme.outline,
                             modifier = Modifier.size(18.dp)
                         )
@@ -407,294 +621,6 @@ private fun HistoryEntryCard(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun HistoryEntryDetailDialog(
-    entry: IdentificationEntity,
-    onDismiss: () -> Unit,
-    onOpenScreenshot: () -> Unit,
-    onReopen: () -> Unit,
-    onDelete: () -> Unit
-) {
-    val (srcPlatform, srcCustom) = SocialPlatform.parseStorageKey(entry.sourcePlatform)
-    val (dstPlatform, dstCustom) = SocialPlatform.parseStorageKey(entry.destinationPlatform)
-    val srcName = srcCustom ?: srcPlatform.displayName
-    val dstName = dstCustom ?: dstPlatform.displayName
-    val srcShort = srcCustom?.take(4)?.uppercase() ?: srcPlatform.shortName
-    val dstShort = dstCustom?.take(4)?.uppercase() ?: dstPlatform.shortName
-    val outcome = runCatching { IdentificationOutcome.valueOf(entry.outcome) }.getOrNull()
-    val dateFormatter = remember { SimpleDateFormat("MMM d, yyyy • HH:mm:ss", Locale.getDefault()) }
-    val timestamp = remember(entry.timestampMs, dateFormatter) { dateFormatter.format(Date(entry.timestampMs)) }
-    val canReopen = !entry.destinationUrl.isNullOrBlank() && !entry.destinationUsername.isNullOrBlank()
-
-    val previewBitmap by produceState<ImageBitmap?>(initialValue = null, entry.thumbnailPath) {
-        value = withContext(Dispatchers.IO) {
-            entry.thumbnailPath?.let { path ->
-                ImageUtils.decodeSampledBitmap(path, maxDimension = 720)?.asImageBitmap()
-            }
-        }
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                    Text(
-                        text = "Search Details",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(onClick = onDelete) {
-                        Icon(
-                            Icons.Rounded.Delete,
-                            contentDescription = "Delete entry",
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .navigationBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    val loadedPreview = previewBitmap
-                    if (loadedPreview != null) {
-                        Card(
-                            onClick = onOpenScreenshot,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(24.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                            )
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(240.dp)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    bitmap = loadedPreview,
-                                    contentDescription = "Saved screenshot preview. Tap for full screen.",
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                                Surface(
-                                    shape = RoundedCornerShape(99.dp),
-                                    color = Color.Black.copy(alpha = 0.65f),
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .padding(12.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            CrossProfileIcons.ImageSearch,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            text = "Tap for full screen",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    CrossProfileIcons.ImageSearch,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.outline
-                                )
-                                Text(
-                                    text = "No screenshot saved for this entry",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = entry.personName,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                DirectionBadge(srcShort, dstShort)
-                                StatusPill(
-                                    text = outcome?.label ?: entry.outcome,
-                                    containerColor = if (outcome == IdentificationOutcome.SUCCESS) {
-                                        MaterialTheme.colorScheme.secondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.errorContainer
-                                    },
-                                    contentColor = if (outcome == IdentificationOutcome.SUCCESS) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onErrorContainer
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            DetailRow(
-                                label = "Source platform",
-                                value = if (!entry.sourceUsername.isNullOrBlank()) {
-                                    "$srcName (@${entry.sourceUsername})"
-                                } else {
-                                    srcName
-                                }
-                            )
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            DetailRow(label = "Destination platform", value = dstName)
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            DetailRow(
-                                label = "Destination username",
-                                value = entry.destinationUsername?.takeIf { it.isNotBlank() }?.let { "@$it" } ?: "Not found"
-                            )
-                            if (!entry.destinationUrl.isNullOrBlank()) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                                DetailRow(label = "Destination URL", value = entry.destinationUrl)
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            DetailRow(label = "Confidence", value = "${(entry.confidence * 100).toInt()}%")
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            DetailRow(label = "AI Provider & Model", value = "${entry.aiProvider} • ${entry.modelId}")
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            DetailRow(label = "Extraction Method", value = entry.extractionLevel ?: "—")
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            DetailRow(label = "Captured", value = timestamp)
-                        }
-                    }
-
-                    if (!entry.errorSummary.isNullOrBlank()) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.errorContainer
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    CrossProfileIcons.WarningAmber,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = entry.errorSummary,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = onReopen,
-                            enabled = canReopen,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(CrossProfileIcons.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Open in $dstName", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        OutlinedButton(onClick = onDelete) {
-                            Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Delete")
-                        }
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DetailRow(label: String, value: String) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
     }
 }
 

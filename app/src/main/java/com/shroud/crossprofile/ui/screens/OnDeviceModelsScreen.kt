@@ -1,5 +1,6 @@
 package com.shroud.crossprofile.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,22 +25,24 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shroud.crossprofile.CrossProfileApp
 import com.shroud.crossprofile.core.preferences.UserPreferences
@@ -58,7 +61,9 @@ fun OnDeviceModelsScreen(
     val scope = rememberCoroutineScope()
     val installedIds by app.modelManager.installedPackIds.collectAsState()
     val activeDownload by app.modelManager.activeDownload.collectAsState()
-    var errorBanner by remember { mutableStateOf<String?>(null) }
+    val errorBanner by app.modelManager.lastError.collectAsState()
+    val ocrDetectorInstalled = OnDeviceModelCatalog.ocrDetectorPack.id in installedIds
+    val ocrReady = com.shroud.crossprofile.screening.OnDeviceModelManager.canRunOcr(installedIds)
 
     val usedMb = remember(installedIds) {
         app.modelManager.totalDiskUsageBytes() / (1024.0 * 1024.0)
@@ -178,18 +183,39 @@ fun OnDeviceModelsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (isLangPack && isInstalled && !ocrDetectorInstalled) {
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        text = "Locked: download PP-OCRv3 Mobile Detector first to enable.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.outline
+                                    )
+                                }
+                                if (pack.category == OnDeviceModelCatalog.PackCategory.NER && isInstalled && !ocrReady) {
+                                    Spacer(Modifier.height(3.dp))
+                                    Text(
+                                        text = "Locked: download PP-OCRv3 Detector + 1 OCR script pack to activate.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.outline
+                                    )
+                                }
                             }
-                            if (isLangPack && isInstalled) {
+                            if (isLangPack) {
+                                val switchUnlocked = isInstalled && ocrDetectorInstalled
                                 Switch(
-                                    checked = langEnabled,
+                                    checked = switchUnlocked && langEnabled,
+                                    enabled = switchUnlocked,
+                                    modifier = Modifier.alpha(if (switchUnlocked) 1f else 0.45f),
                                     onCheckedChange = { checked ->
-                                        scope.launch {
-                                            val updated = if (checked) {
-                                                prefs.ocrLanguagePacks + langKey
-                                            } else {
-                                                prefs.ocrLanguagePacks - langKey
+                                        if (switchUnlocked) {
+                                            scope.launch {
+                                                val updated = if (checked) {
+                                                    prefs.ocrLanguagePacks + langKey
+                                                } else {
+                                                    prefs.ocrLanguagePacks - langKey
+                                                }
+                                                app.preferences.setOcrLanguagePacks(updated)
                                             }
-                                            app.preferences.setOcrLanguagePacks(updated)
                                         }
                                     }
                                 )
@@ -197,15 +223,67 @@ fun OnDeviceModelsScreen(
                         }
 
                         if (isDownloading) {
-                            LinearWavyProgressIndicator(
-                                progress = { activeDownload?.progress ?: 0f },
-                                modifier = Modifier.fillMaxWidth()
+                            val dl = activeDownload!!
+                            val animatedProgress by animateFloatAsState(
+                                targetValue = dl.progress.coerceIn(0f, 1f),
+                                label = "downloadProgress_${pack.id}"
                             )
-                            Text(
-                                text = activeDownload?.statusText.orEmpty(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            val fileLabel = if (dl.totalFiles > 1) {
+                                "File ${dl.fileIndex}/${dl.totalFiles} • ${dl.currentFileName}"
+                            } else {
+                                dl.currentFileName
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = fileLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = if (dl.isIndeterminate) "Downloading…" else "${dl.percent}%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (dl.isIndeterminate) {
+                                LinearProgressIndicator(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                )
+                            } else {
+                                LinearProgressIndicator(
+                                    progress = { animatedProgress },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(8.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = dl.statusText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                TextButton(onClick = { app.modelManager.cancelDownload() }) {
+                                    Text("Cancel")
+                                }
+                            }
                         } else {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -215,13 +293,8 @@ fun OnDeviceModelsScreen(
                                 if (!isInstalled) {
                                     Button(
                                         onClick = {
-                                            scope.launch {
-                                                errorBanner = null
-                                                val res = app.modelManager.downloadPack(pack)
-                                                res.onFailure {
-                                                    errorBanner = "Download failed for ${pack.displayName}: ${it.message}"
-                                                }
-                                            }
+                                            app.modelManager.clearError()
+                                            app.modelManager.startDownload(pack)
                                         },
                                         enabled = activeDownload == null
                                     ) {
@@ -229,18 +302,32 @@ fun OnDeviceModelsScreen(
                                     }
                                 } else {
                                     if (pack.category == OnDeviceModelCatalog.PackCategory.NER) {
-                                        val isActiveNer = prefs.nerModelId == pack.id
+                                        val isActiveNer = ocrReady && prefs.nerModelId == pack.id
+                                        val canActivateNer = ocrReady && !isActiveNer
                                         OutlinedButton(
                                             onClick = { scope.launch { app.preferences.setNerModelId(pack.id) } },
-                                            enabled = !isActiveNer
+                                            enabled = canActivateNer,
+                                            modifier = Modifier.alpha(if (ocrReady) 1f else 0.5f)
                                         ) {
-                                            Text(if (isActiveNer) "Active NER" else "Use this NER")
+                                            Text(
+                                                when {
+                                                    !ocrReady -> "Requires OCR"
+                                                    isActiveNer -> "Active NER"
+                                                    else -> "Use this NER"
+                                                }
+                                            )
                                         }
                                     }
                                     Spacer(Modifier.weight(1f))
                                     IconButton(onClick = {
                                         app.modelManager.deletePack(pack.id)
                                         app.screenshotScreener.releaseAll()
+                                        val remaining = app.modelManager.installedPackIds.value
+                                        if (!com.shroud.crossprofile.screening.OnDeviceModelManager.canRunScreening(remaining) &&
+                                            prefs.onDeviceScreeningEnabled
+                                        ) {
+                                            scope.launch { app.preferences.setOnDeviceScreeningEnabled(false) }
+                                        }
                                     }) {
                                         Icon(
                                             Icons.Rounded.Delete,

@@ -77,6 +77,32 @@ fun CrossProfileNavHost(
 
     val showBottomBar = currentRoute in TOP_LEVEL_TABS.map { it.route }
 
+    fun navigateToTab(targetRoute: String) {
+        if (currentRoute == targetRoute) return
+        if (targetRoute == Routes.HOME) {
+            val popped = navController.popBackStack(Routes.HOME, inclusive = false)
+            if (!popped) {
+                navController.navigate(Routes.HOME) {
+                    popUpTo(navController.graph.startDestinationId) {
+                        inclusive = false
+                        saveState = false
+                    }
+                    launchSingleTop = true
+                    restoreState = false
+                }
+            }
+        } else {
+            navController.navigate(targetRoute) {
+                popUpTo(Routes.HOME) {
+                    inclusive = false
+                    saveState = false
+                }
+                launchSingleTop = true
+                restoreState = false
+            }
+        }
+    }
+
     Scaffold(
         bottomBar = {
             if (showBottomBar) {
@@ -85,15 +111,7 @@ fun CrossProfileNavHost(
                         val selected = currentRoute == tab.route
                         NavigationBarItem(
                             selected = selected,
-                            onClick = {
-                                if (!selected) {
-                                    navController.navigate(tab.route) {
-                                        popUpTo(Routes.HOME) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
-                                    }
-                                }
-                            },
+                            onClick = { navigateToTab(tab.route) },
                             icon = { Icon(tab.icon, contentDescription = tab.label) },
                             label = { Text(tab.label) }
                         )
@@ -111,11 +129,11 @@ fun CrossProfileNavHost(
                 HomeScreen(
                     app = app,
                     prefs = prefs,
-                    onOpenProviders = { navController.navigate(Routes.PROVIDERS) { launchSingleTop = true } },
+                    onOpenProviders = { navigateToTab(Routes.PROVIDERS) },
                     onOpenBubble = { navController.navigate(Routes.BUBBLE) { launchSingleTop = true } },
-                    onOpenHistory = { navController.navigate(Routes.HISTORY) { launchSingleTop = true } },
+                    onOpenHistory = { navigateToTab(Routes.HISTORY) },
                     onOpenProcessing = { navController.navigate(Routes.PROCESSING) { launchSingleTop = true } },
-                    onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } }
+                    onOpenSettings = { navigateToTab(Routes.SETTINGS) }
                 )
             }
             composable(Routes.PROCESSING) {
@@ -130,8 +148,7 @@ fun CrossProfileNavHost(
             composable(Routes.PROVIDERS) {
                 ProvidersScreen(
                     app = app,
-                    prefs = prefs,
-                    onBack = { navController.popBackStack() }
+                    prefs = prefs
                 )
             }
             composable(Routes.BUBBLE) {
@@ -145,7 +162,7 @@ fun CrossProfileNavHost(
                 SettingsScreen(
                     app = app,
                     prefs = prefs,
-                    onOpenProviders = { navController.navigate(Routes.PROVIDERS) { launchSingleTop = true } },
+                    onOpenProviders = { navigateToTab(Routes.PROVIDERS) },
                     onOpenBubble = { navController.navigate(Routes.BUBBLE) { launchSingleTop = true } },
                     onOpenOnDeviceModels = { navController.navigate(Routes.ON_DEVICE_MODELS) { launchSingleTop = true } },
                     onOpenAbout = { navController.navigate(Routes.ABOUT) { launchSingleTop = true } }

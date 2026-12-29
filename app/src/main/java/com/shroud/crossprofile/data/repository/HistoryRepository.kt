@@ -33,7 +33,8 @@ class HistoryRepository(private val dao: IdentificationDao) {
         outcome: IdentificationOutcome,
         errorSummary: String? = null,
         thumbnailPath: String? = null,
-        destinationPlatformKey: String = destinationPlatform.name
+        destinationPlatformKey: String = destinationPlatform.name,
+        pipelineSnapshotJson: String? = null
     ): Long = dao.insert(
         IdentificationEntity(
             personName = personName.ifBlank { "Unknown profile" },
@@ -49,7 +50,8 @@ class HistoryRepository(private val dao: IdentificationDao) {
             outcome = outcome.name,
             errorSummary = errorSummary,
             thumbnailPath = thumbnailPath,
-            timestampMs = System.currentTimeMillis()
+            timestampMs = System.currentTimeMillis(),
+            pipelineSnapshotJson = pipelineSnapshotJson
         )
     )
 
@@ -60,6 +62,16 @@ class HistoryRepository(private val dao: IdentificationDao) {
         val path = entry.thumbnailPath
         if (!path.isNullOrBlank() && dao.countByThumbnailPath(path) == 0) {
             ImageUtils.deleteFileQuietly(path)
+        }
+    }
+
+    suspend fun deleteGroupSafely(entries: List<IdentificationEntity>) {
+        if (entries.isEmpty()) return
+        dao.deleteByIds(entries.map { it.id })
+        entries.mapNotNull { it.thumbnailPath?.takeIf(String::isNotBlank) }.distinct().forEach { path ->
+            if (dao.countByThumbnailPath(path) == 0) {
+                ImageUtils.deleteFileQuietly(path)
+            }
         }
     }
 

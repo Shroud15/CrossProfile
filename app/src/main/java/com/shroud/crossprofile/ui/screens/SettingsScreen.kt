@@ -3,9 +3,9 @@ package com.shroud.crossprofile.ui.screens
 import com.shroud.crossprofile.ui.components.CrossProfileIcons
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -30,8 +30,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,6 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.shroud.crossprofile.CrossProfileApp
 import com.shroud.crossprofile.core.model.SearchEngine
 import com.shroud.crossprofile.core.model.SocialPlatform
@@ -64,9 +69,21 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val configured by app.credentialStore.configuredProviders.collectAsState()
     var showWipeDialog by remember { mutableStateOf(false) }
+    var permissionRefreshTick by remember { mutableIntStateOf(0) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                permissionRefreshTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     if (showWipeDialog) {
         AlertDialog(
@@ -195,25 +212,13 @@ fun SettingsScreen(
                     }
                 )
                 val installedOnDevice by app.modelManager.installedPackIds.collectAsState()
-                val hasAnyScreeningModel = installedOnDevice.isNotEmpty()
-
-                val toggleScreening: (Boolean) -> Unit = { wantOn ->
-                    if (wantOn && !hasAnyScreeningModel) {
-                        Toast.makeText(
-                            context,
-                            "Download at least YuNet Face Detector in Manage On-Device Models first to enable Screenshot Screening.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                    } else {
-                        scope.launch { app.preferences.setOnDeviceScreeningEnabled(wantOn) }
-                    }
-                }
+                val screeningReady = com.shroud.crossprofile.screening.OnDeviceModelManager.canRunScreening(installedOnDevice)
 
                 ExpressiveSettingCard(
                     icon = CrossProfileIcons.AutoAwesome,
                     title = "Multi-Detection",
                     subtitle = if (prefs.multiDetectionEnabled) {
-                        "ON: Detects up to 6 visible names & public figures and shows matching profiles across Instagram, Facebook, YouTube, TikTok, X & more."
+                        "ON: Detects unlimited visible names & public figures (in concurrent waves of 6) and shows matching profiles across Instagram, Facebook, YouTube, TikTok, X & more."
                     } else {
                         "OFF (default): Focuses on the primary profile (FB ⇄ IG auto-open + extra handles minimized in bubble)."
                     },
@@ -234,14 +239,32 @@ fun SettingsScreen(
                 ExpressiveSettingCard(
                     icon = CrossProfileIcons.ImageSearch,
                     title = "On-Device Screenshot Screening",
-                    subtitle = "Saves you from unnecessary AI token usage when triggering from apps other than Facebook/Instagram.",
-                    badgeText = if (prefs.onDeviceScreeningEnabled && hasAnyScreeningModel) "On" else "Off",
-                    badgePositive = prefs.onDeviceScreeningEnabled && hasAnyScreeningModel,
-                    onClick = { toggleScreening(!prefs.onDeviceScreeningEnabled) },
+                    subtitle = if (screeningReady) {
+                        "Saves unnecessary AI token usage when triggering from apps other than Facebook/Instagram."
+                    } else {
+                        "Download YuNet Face (0.23 MB), YOLO11n Person, or PP-OCRv3 Detector + a script pack first to unlock."
+                    },
+                    enabled = screeningReady,
+                    badgeText = when {
+                        !screeningReady -> "Models needed"
+                        prefs.onDeviceScreeningEnabled -> "On"
+                        else -> "Off"
+                    },
+                    badgePositive = screeningReady && prefs.onDeviceScreeningEnabled,
+                    onClick = {
+                        if (screeningReady) {
+                            scope.launch { app.preferences.setOnDeviceScreeningEnabled(!prefs.onDeviceScreeningEnabled) }
+                        }
+                    },
                     trailing = {
                         Switch(
-                            checked = prefs.onDeviceScreeningEnabled && hasAnyScreeningModel,
-                            onCheckedChange = toggleScreening
+                            checked = screeningReady && prefs.onDeviceScreeningEnabled,
+                            enabled = screeningReady,
+                            onCheckedChange = { wantOn ->
+                                if (screeningReady) {
+                                    scope.launch { app.preferences.setOnDeviceScreeningEnabled(wantOn) }
+                                }
+                            }
                         )
                     }
                 )
@@ -327,7 +350,9 @@ fun SettingsScreen(
 
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val a11yOn = SocialPlatformDetector.isAccessibilityServiceEnabled(context)
+                val a11yOn = remember(permissionRefreshTick) {
+                    SocialPlatformDetector.isAccessibilityServiceEnabled(context)
+                }
                 ExpressiveSettingCard(
                     icon = CrossProfileIcons.Radar,
                     title = "Accessibility Platform Detector",
@@ -337,14 +362,24 @@ fun SettingsScreen(
                     onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
                 )
 
-                val usageOn = SocialPlatformDetector.hasUsageStatsPermission(context)
+                val usageOn = remember(permissionRefreshTick) {
+                    SocialPlatformDetector.hasUsageStatsPermission(context)
+                }
                 ExpressiveSettingCard(
                     icon = CrossProfileIcons.Security,
-                    title = "Usage Access (Optional Fallback)",
-                    subtitle = "Secondary foreground app detection when AccessibilityService is off.",
+                    title = "Usage Access",
+                    subtitle = "Optional fallback for foreground app detection when AccessibilityService is off.",
                     badgeText = if (usageOn) "On" else "Optional",
                     badgePositive = usageOn,
-                    onClick = { runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } }
+                    onClick = {
+                        val pkgIntent = Intent(
+                            Settings.ACTION_USAGE_ACCESS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null)
+                        )
+                        if (runCatching { context.startActivity(pkgIntent) }.isFailure) {
+                            runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                        }
+                    }
                 )
 
                 ExpressiveSettingCard(

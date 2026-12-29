@@ -1,0 +1,7 @@
+CrossProfile v1.1.0:
+- Unlimited multi-detection in concurrent waves of 6
+- Live animated branching pipeline (isolated OSINT vs fallback lanes)
+- 18+ worldwide platforms (IG, FB, YT, TikTok, X, Threads, LinkedIn & more)
+- 1-card-per-screenshot History opening full Pipeline replay & pinch-zoom
+- OSINT-first Wikidata + username/Link-in-Bio pivots with strict fallback bypass
+- Weighted model download progress, locked toggles, Usage Access badge fix

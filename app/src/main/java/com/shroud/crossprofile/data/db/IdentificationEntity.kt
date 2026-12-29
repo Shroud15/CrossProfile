@@ -22,5 +22,6 @@ data class IdentificationEntity(
     val outcome: String,
     val errorSummary: String? = null,
     val thumbnailPath: String? = null,
-    val timestampMs: Long
+    val timestampMs: Long,
+    val pipelineSnapshotJson: String? = null
 )
