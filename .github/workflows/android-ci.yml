@@ -1,0 +1,215 @@
+name: Android CI
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Test, Build & Verify APKs
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Configure release signing keystore (if secrets available)
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/crossprofile-release.jks"
+            chmod 600 "$RUNNER_TEMP/crossprofile-release.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/crossprofile-release.jks" >> "$GITHUB_ENV"
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+            echo "Production release signing configured."
+          else
+            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
+            echo "No release signing secrets found — using debug fallback for fork/PR build."
+          fi
+
+      - name: Run unit tests and assemble Debug & Release APKs
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Prepare versioned outputs & SHA256SUMS.txt
+        id: pkg
+        run: |
+          mkdir -p release-out
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION_TAG="${GITHUB_REF_NAME}"
+          else
+            VER=$(grep -oE 'versionName\s*=\s*"[^"]+"' app/build.gradle.kts | head -n1 | cut -d'"' -f2)
+            VERSION_TAG="v${VER}"
+          fi
+          echo "version_tag=${VERSION_TAG}" >> "$GITHUB_OUTPUT"
+
+          RELEASE_APK="CrossProfile-${VERSION_TAG}-release.apk"
+          DEBUG_APK="CrossProfile-${VERSION_TAG}-debug.apk"
+          cp app/build/outputs/apk/release/app-release.apk "release-out/${RELEASE_APK}"
+          cp app/build/outputs/apk/debug/app-debug.apk "release-out/${DEBUG_APK}"
+
+          (cd release-out && sha256sum "${RELEASE_APK}" "${DEBUG_APK}" > SHA256SUMS.txt)
+          cat release-out/SHA256SUMS.txt
+
+          RELEASE_SHA=$(awk -v f="${RELEASE_APK}" '$2 == f {print $1}' release-out/SHA256SUMS.txt)
+          DEBUG_SHA=$(awk -v f="${DEBUG_APK}" '$2 == f {print $1}' release-out/SHA256SUMS.txt)
+          echo "release_apk=${RELEASE_APK}" >> "$GITHUB_OUTPUT"
+          echo "debug_apk=${DEBUG_APK}" >> "$GITHUB_OUTPUT"
+          echo "release_sha256=${RELEASE_SHA}" >> "$GITHUB_OUTPUT"
+          echo "debug_sha256=${DEBUG_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify APK signature & zero Play DEPENDENCY_INFO_BLOCK
+        run: |
+          APK_PATH="release-out/${{ steps.pkg.outputs.release_apk }}"
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
+          else
+            echo "apksigner not found in ANDROID_SDK_ROOT" >&2
+            exit 1
+          fi
+
+          python3 - "$APK_PATH" <<'PY'
+          import struct, sys
+
+          apk_path = sys.argv[1]
+          with open(apk_path, "rb") as f:
+              data = f.read()
+
+          eocd_pos = data.rfind(b"PK\x05\x06")
+          assert eocd_pos != -1, "EOCD not found"
+          cd_offset = struct.unpack_from("<I", data, eocd_pos + 16)[0]
+
+          magic_pos = cd_offset - 16
+          assert data[magic_pos:cd_offset] == b"APK Sig Block 42", "APK Signing Block missing"
+          block_size = struct.unpack_from("<Q", data, magic_pos - 8)[0]
+          block_start = cd_offset - block_size - 8
+          size_top = struct.unpack_from("<Q", data, block_start)[0]
+          assert size_top == block_size, "APK Signing Block size mismatch"
+
+          pos = block_start + 8
+          end = magic_pos - 8
+          ids = []
+          while pos < end:
+              pair_len = struct.unpack_from("<Q", data, pos)[0]
+              pair_id = struct.unpack_from("<I", data, pos + 8)[0]
+              ids.append(pair_id)
+              pos += 8 + pair_len
+
+          print("APK Signing Block IDs:", [hex(i) for i in ids])
+          assert 0x504B4453 not in ids, "ERROR: Google Play DEPENDENCY_INFO_BLOCK (0x504b4453) is present!"
+          assert 0x7109871A in ids, "ERROR: APK Signature Scheme v2 (0x7109871a) missing!"
+          print("Verified clean FOSS APK Signing Block (v2/v3 present, zero DEPENDENCY_INFO_BLOCK).")
+          PY
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+
+      - name: Upload Release APK & SHA256SUMS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CrossProfile-release-apk
+          path: |
+            release-out/${{ steps.pkg.outputs.release_apk }}
+            release-out/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CrossProfile-debug-apk
+          path: release-out/${{ steps.pkg.outputs.debug_apk }}
+          if-no-files-found: error
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ steps.signing.outputs.has_keystore }}" != "true" ]; then
+            echo "Refusing to publish tagged release without production release signing keystore!" >&2
+            exit 1
+          fi
+
+          TAG="${{ steps.pkg.outputs.version_tag }}"
+          REL_NAME="${{ steps.pkg.outputs.release_apk }}"
+          DBG_NAME="${{ steps.pkg.outputs.debug_apk }}"
+          REL_SHA="${{ steps.pkg.outputs.release_sha256 }}"
+          DBG_SHA="${{ steps.pkg.outputs.debug_sha256 }}"
+          REL_MB=$(awk "BEGIN {printf \"%.2f\", $(stat -c%s "release-out/${REL_NAME}")/1048576}")
+          DBG_MB=$(awk "BEGIN {printf \"%.2f\", $(stat -c%s "release-out/${DBG_NAME}")/1048576}")
+
+          cat > release-notes.md <<EOF
+          ## CrossProfile ${TAG} — Public Release
+
+          Open-source, **no-root Android app (APK)** to find someone's matching **Facebook ⇄ Instagram** profile in one tap — powered by BYOK **Google Gemini** or **DeepSeek** AI vision and live **Google Search / Brave Search** WebView scraping.
+
+          ### Highlights in ${TAG}
+          - **Bidirectional FB ⇄ IG Lookup:** Supports Facebook, FB Lite, Instagram, IG Lite, and custom package names.
+          - **Google Search & Brave Search WebView:** Foreground and background modes with modern Google \`/goto?url=\` card & citation parsing, SearchGuard loading detection, and honest interactive verification hand-off (zero CAPTCHA bypass).
+          - **Multi-Detection & Floating Results Bubble:** Detects up to 6 people per capture and surfaces both FB and IG links in a dark-mode-aware squircle bubble.
+          - **Popup-Free Direct Capture:** Uses Android 11+ \`AccessibilityService.takeScreenshot()\` with MediaProjection fallback on Android 9–10 and a 1.5s Back-button guard.
+          - **Local History & Full-Screen Screenshot Viewer:** Searchable Room v2 history with full-screen Search Details cards, crisp saved screenshots (≤ 1080px), and a pinch/double-tap zoom viewer.
+          - **Optional On-Device ONNX Screening:** YuNet face → YOLO11n (YOLOv8n fallback) → PP-OCRv3 mobile (\`2.4 MB\`) → quantized multilingual NER.
+          - **Production Signed Clean FOSS Build:** Dedicated 4,096-bit RSA release signing with stripped Play \`DEPENDENCY_INFO_BLOCK\` and published \`SHA256SUMS.txt\`.
+
+          ### Downloads (Android 9.0–16+ · No Root Required)
+          - **Release APK (recommended):** \`${REL_NAME}\` (${REL_MB} MB)
+          - **Debug APK (testing/logging):** \`${DBG_NAME}\` (${DBG_MB} MB)
+          - **Auto-Updates:** [Add CrossProfile to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Shroud15/CrossProfile)
+          - **Project Website:** [shroud15.github.io/CrossProfile](https://shroud15.github.io/CrossProfile/)
+
+          ### Cryptographic Verification
+          - **\`${REL_NAME}\` SHA-256:** \`${REL_SHA}\`
+          - **\`${DBG_NAME}\` SHA-256:** \`${DBG_SHA}\`
+          - **Release Signing Certificate SHA-256:** \`18:F0:F7:15:48:87:CB:F6:F7:6A:62:F7:E2:EA:E8:13:77:64:5E:4C:C1:C6:06:57:95:8C:54:BE:F3:AB:59:66\`
+          - Verify with \`sha256sum -c SHA256SUMS.txt\` and \`apksigner verify --print-certs ${REL_NAME}\`.
+          EOF
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" "release-out/${REL_NAME}" "release-out/${DBG_NAME}" "release-out/SHA256SUMS.txt" --clobber
+            gh release edit "${TAG}" --title "CrossProfile ${TAG} — Open-Source Facebook ⇄ Instagram Finder" --notes-file release-notes.md
+          else
+            gh release create "${TAG}" \
+              "release-out/${REL_NAME}" \
+              "release-out/${DBG_NAME}" \
+              "release-out/SHA256SUMS.txt" \
+              --title "CrossProfile ${TAG} — Open-Source Facebook ⇄ Instagram Finder" \
+              --notes-file release-notes.md
+          fi
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/crossprofile-release.jks"

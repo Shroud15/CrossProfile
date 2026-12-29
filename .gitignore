@@ -1,0 +1,57 @@
+# Built application files
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# Files for the ART/Dalvik VM
+*.class
+
+# Generated files
+build/
+**/build/
+bin/
+gen/
+out/
+.kotlin/
+
+# Gradle files
+.gradle/
+gradle-app.setting
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local configuration & SDK paths
+local.properties
+
+# Android Studio / IntelliJ IDE files
+.idea/
+*.iml
+*.ipr
+*.iws
+captures/
+.externalNativeBuild/
+.cxx/
+.navigation/
+
+# Keystores & signing secrets (never commit!)
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+
+# Environment & credentials
+.env
+.env.*
+*.secret
+
+# Logs & temp files
+*.log
+tmp/
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini

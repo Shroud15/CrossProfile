@@ -1,0 +1,691 @@
+package com.shroud.crossprofile
+
+import com.shroud.crossprofile.ai.GeminiProvider
+import com.shroud.crossprofile.ai.JsonExtractionParser
+import com.shroud.crossprofile.ai.ModelCatalog
+import com.shroud.crossprofile.browser.BraveHtmlScraper
+import com.shroud.crossprofile.browser.BravePageClassifier
+import com.shroud.crossprofile.browser.ExtractionCompletenessEvaluator
+import com.shroud.crossprofile.core.model.AIProviderType
+import com.shroud.crossprofile.core.model.ExtractionLevel
+import com.shroud.crossprofile.core.model.SearchResultItem
+import com.shroud.crossprofile.core.model.SocialPlatform
+import com.shroud.crossprofile.core.util.SafeLogger
+import com.shroud.crossprofile.core.util.SearchQueryBuilder
+import com.shroud.crossprofile.core.util.UsernameValidator
+import com.shroud.crossprofile.screening.OnDeviceTextFilter
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CrossProfileUnitTest {
+
+    // --- UsernameValidator ---
+
+    @Test
+    fun instagram_validHandles_and_urlConstruction() {
+        val a = UsernameValidator.validateAndBuild("example.celebrity_1", SocialPlatform.INSTAGRAM)
+        assertNotNull(a)
+        assertEquals("example.celebrity_1", a?.username)
+        assertEquals("https://www.instagram.com/example.celebrity_1/", a?.canonicalUrl)
+
+        val b = UsernameValidator.validateAndBuild("@examplecelebrity", SocialPlatform.INSTAGRAM)
+        assertEquals("examplecelebrity", b?.username)
+
+        val c = UsernameValidator.validateAndBuild(
+            "https://www.instagram.com/examplecelebrity/?hl=en",
+            SocialPlatform.INSTAGRAM
+        )
+        assertEquals("examplecelebrity", c?.username)
+    }
+
+    @Test
+    fun instagram_rejectsReservedAndUnsafe() {
+        assertNull(UsernameValidator.validateAndBuild("explore", SocialPlatform.INSTAGRAM))
+        assertNull(UsernameValidator.validateAndBuild("reel", SocialPlatform.INSTAGRAM))
+        assertNull(UsernameValidator.validateAndBuild("bad..name", SocialPlatform.INSTAGRAM))
+        assertNull(UsernameValidator.validateAndBuild("https://evil.example/user", SocialPlatform.INSTAGRAM))
+        assertNull(UsernameValidator.validateAndBuild("javascript:alert(1)", SocialPlatform.INSTAGRAM))
+        assertNull(UsernameValidator.validateAndBuild("null", SocialPlatform.INSTAGRAM))
+    }
+
+    @Test
+    fun facebook_validHandles_and_numericProfileId() {
+        val a = UsernameValidator.validateAndBuild("ExampleCelebrity", SocialPlatform.FACEBOOK)
+        assertEquals("https://www.facebook.com/ExampleCelebrity/", a?.canonicalUrl)
+
+        val b = UsernameValidator.validateAndBuild(
+            "https://www.facebook.com/profile.php?id=10001234567890",
+            SocialPlatform.FACEBOOK
+        )
+        assertNotNull(b)
+        assertEquals("profile.php?id=10001234567890", b?.username)
+        assertEquals("https://www.facebook.com/profile.php?id=10001234567890", b?.canonicalUrl)
+
+        val c = UsernameValidator.validateAndBuild(
+            "https://www.facebook.com/people/John-Doe/10009998887776/",
+            SocialPlatform.FACEBOOK
+        )
+        assertEquals("profile.php?id=10009998887776", c?.username)
+    }
+
+    @Test
+    fun facebook_rejectsReservedPaths() {
+        assertNull(UsernameValidator.validateAndBuild("groups", SocialPlatform.FACEBOOK))
+        assertNull(UsernameValidator.validateAndBuild("login", SocialPlatform.FACEBOOK))
+        assertNull(UsernameValidator.validateAndBuild("marketplace", SocialPlatform.FACEBOOK))
+        assertNull(UsernameValidator.validateAndBuild("https://instagram.com/someone", SocialPlatform.FACEBOOK))
+    }
+
+    // --- SearchQueryBuilder ---
+
+    @Test
+    fun searchQueryBuilder_usesRealBraveWebSearch() {
+        val qFbToIg = SearchQueryBuilder.buildQuery("Example Celebrity", SocialPlatform.FACEBOOK)
+        assertEquals("Example Celebrity Instagram official profile", qFbToIg)
+
+        val qIgToFb = SearchQueryBuilder.buildQuery("Example Celebrity", SocialPlatform.INSTAGRAM)
+        assertEquals("Example Celebrity Facebook official profile", qIgToFb)
+
+        val url = SearchQueryBuilder.buildBraveSearchUrl(qFbToIg)
+        assertTrue(url.startsWith("https://search.brave.com/search?q="))
+        assertFalse(url.contains("api.search.brave.com"))
+    }
+
+    // --- JsonExtractionParser ---
+
+    @Test
+    fun jsonParser_stage1_stripsFences() {
+        val raw = """
+            ```json
+            {
+              "person_name": "Example Celebrity",
+              "source_platform": "INSTAGRAM",
+              "visible_username": "@examplecelebrity",
+              "confidence": 0.99
+            }
+            ```
+        """.trimIndent()
+        val parsed = JsonExtractionParser.parseFirstStage(raw, SocialPlatform.INSTAGRAM, "gemini-3.8-flash")
+        assertEquals("Example Celebrity", parsed.personName)
+        assertEquals(SocialPlatform.INSTAGRAM, parsed.sourcePlatform)
+        assertEquals("examplecelebrity", parsed.visibleUsername)
+        assertTrue(parsed.isUsable)
+    }
+
+    @Test
+    fun jsonParser_stage2_handlesUncertainSafely() {
+        val raw = """
+            {
+              "person_name": "Alex Smith",
+              "source_platform": "FACEBOOK",
+              "destination_platform": "INSTAGRAM",
+              "destination_username": "alexsmith_fan",
+              "confidence": 0.42,
+              "uncertain": true,
+              "reason": "Only fan accounts appeared in results."
+            }
+        """.trimIndent()
+        val parsed = JsonExtractionParser.parseSecondStage(
+            rawText = raw,
+            personName = "Alex Smith",
+            sourcePlatform = SocialPlatform.FACEBOOK,
+            destinationPlatform = SocialPlatform.INSTAGRAM,
+            modelUsed = "deepseek-flash"
+        )
+        assertTrue(parsed.isUncertain)
+        assertNull(parsed.destinationUsername)
+        assertFalse(parsed.hasCandidate)
+    }
+
+    // --- BraveHtmlScraper ---
+
+    @Test
+    fun braveHtmlScraper_extractsWebResults() {
+        val html = """
+            <html>
+            <head><title>Example Celebrity Instagram - Brave Search</title></head>
+            <body>
+              <div class="snippet" data-type="web">
+                <a href="https://www.instagram.com/examplecelebrity/">
+                  <div class="title">Example Celebrity (@examplecelebrity) • Instagram</div>
+                </a>
+                <p class="snippet-description">12M Followers, Official Instagram account of Example Celebrity.</p>
+              </div>
+              <div class="snippet" data-type="web">
+                <a href="https://en.wikipedia.org/wiki/Example_Celebrity">
+                  <div class="title">Example Celebrity - Wikipedia</div>
+                </a>
+                <p class="snippet-description">Biography and links for Example Celebrity.</p>
+              </div>
+              <div class="snippet" data-type="web">
+                <a href="https://search.brave.com/internal">
+                  <div class="title">Brave Internal</div>
+                </a>
+              </div>
+            </body>
+            </html>
+        """.trimIndent()
+
+        val parsed = BraveHtmlScraper.parse(html, SocialPlatform.INSTAGRAM)
+        assertFalse(parsed.looksLikeCaptcha)
+        assertEquals(2, parsed.results.size)
+        assertTrue(parsed.results[0].isSocialMatch)
+        assertEquals("https://www.instagram.com/examplecelebrity/", parsed.results[0].url)
+        assertTrue(parsed.results[0].snippet.contains("Official Instagram"))
+    }
+
+    @Test
+    fun braveHtmlScraper_detectsCaptchaPage() {
+        val html = """{"type":"success","location":"/captcha/slider","data":"sliderChallenge"}"""
+        val parsed = BraveHtmlScraper.parse(html, SocialPlatform.INSTAGRAM)
+        assertTrue(parsed.looksLikeCaptcha)
+    }
+
+    // --- ExtractionCompletenessEvaluator ---
+
+    @Test
+    fun completenessEvaluator_triggersSingleScreenshotWhenDomEmptyNoScroll() {
+        val report = ExtractionCompletenessEvaluator.evaluate(
+            rawHtmlResultCount = 0,
+            renderedResults = emptyList(),
+            visibleTextLength = 1500,
+            captchaDetected = false
+        )
+        assertFalse(report.isComplete)
+        assertTrue(report.shouldCaptureScreenshot)
+    }
+
+    @Test
+    fun completenessEvaluator_selectsCorrectHighestLevel() {
+        assertEquals(
+            ExtractionLevel.LEVEL_4_VIEWPORT_SCREENSHOT,
+            ExtractionCompletenessEvaluator.selectHighestLevel(0, 0, 500, 1)
+        )
+        assertEquals(
+            ExtractionLevel.LEVEL_2_RENDERED_DOM,
+            ExtractionCompletenessEvaluator.selectHighestLevel(0, 6, 900, 0)
+        )
+        assertEquals(
+            ExtractionLevel.LEVEL_1_RAW_HTML,
+            ExtractionCompletenessEvaluator.selectHighestLevel(5, 3, 900, 0)
+        )
+    }
+
+    @Test
+    fun pageClassifier_blocksBotDetectionAndRequiresRealSearchResults() {
+        assertTrue(BravePageClassifier.isCaptchaUrl("https://search.brave.com/captcha/slider?q=test"))
+        assertFalse(BravePageClassifier.isSearchResultsUrl("https://search.brave.com/captcha/slider?q=test"))
+        assertFalse(BravePageClassifier.isSearchResultsUrl("https://search.brave.com/"))
+        assertTrue(BravePageClassifier.isSearchResultsUrl("https://search.brave.com/search?q=Taylor+Swift+Instagram&source=web"))
+
+        assertNotNull(
+            BravePageClassifier.detectCaptchaReason(
+                url = "https://search.brave.com/search?q=test",
+                pageTitle = "Just a moment...",
+                textExcerpt = "Please wait while we verify you are human."
+            )
+        )
+        assertFalse(
+            BravePageClassifier.isReadyToScrapeResults(
+                url = "https://search.brave.com/search?q=test",
+                captchaDetected = true,
+                genuineResultCount = 5,
+                hasResultsContainer = true,
+                visibleTextLength = 2000
+            )
+        )
+        assertFalse(
+            BravePageClassifier.isReadyToScrapeResults(
+                url = "https://search.brave.com/search?q=test",
+                captchaDetected = false,
+                genuineResultCount = 0,
+                hasResultsContainer = false,
+                visibleTextLength = 350
+            )
+        )
+        assertTrue(
+            BravePageClassifier.isReadyToScrapeResults(
+                url = "https://search.brave.com/search?q=test",
+                captchaDetected = false,
+                genuineResultCount = 4,
+                hasResultsContainer = true,
+                visibleTextLength = 1200
+            )
+        )
+    }
+
+    @Test
+    fun geminiProvider_filtersThoughtPartsFromJsonResponse() {
+        val provider = GeminiProvider(apiKey = "dummy", modelId = "gemini-3.8-flash")
+        val raw = """
+            {
+              "candidates": [
+                {
+                  "content": {
+                    "parts": [
+                      { "thought": true, "text": "Let me read the profile name carefully..." },
+                      { "text": "{\"person_name\":\"Example Celebrity\",\"source_platform\":\"FACEBOOK\",\"confidence\":0.97}" }
+                    ]
+                  },
+                  "finishReason": "STOP"
+                }
+              ]
+            }
+        """.trimIndent()
+        val extracted = provider.extractCandidateText(raw)
+        assertFalse(extracted.contains("Let me read"))
+        val parsed = JsonExtractionParser.parseFirstStage(extracted, SocialPlatform.FACEBOOK, "gemini-3.8-flash")
+        assertEquals("Example Celebrity", parsed.personName)
+        assertEquals(0.97, parsed.confidence, 0.001)
+    }
+
+    // --- ModelCatalog honesty ---
+
+    @Test
+    fun deepSeekCatalog_honestlyDistinguishesVisionSupport() {
+        assertTrue(ModelCatalog.isVisionSupported(AIProviderType.DEEPSEEK, "deepseek-flash"))
+        assertTrue(ModelCatalog.isVisionSupported(AIProviderType.DEEPSEEK, "deepseek-v4-flash-vision-exp"))
+        assertFalse(ModelCatalog.isVisionSupported(AIProviderType.DEEPSEEK, "deepseek-v4-pro"))
+        assertFalse(ModelCatalog.isVisionSupported(AIProviderType.DEEPSEEK, "deepseek-chat"))
+    }
+
+    // --- SafeLogger redaction ---
+
+    @Test
+    fun multiDetectionParser_deduplicatesNamesAndCelebrities() {
+        val raw = """
+            {
+              "source_platform": "INSTAGRAM",
+              "people": [
+                { "person_name": "Zendaya", "visible_username": "zendaya", "source_hint": "recognized celebrity photo", "confidence": 0.96 },
+                { "person_name": "zendaya", "visible_username": null, "source_hint": "mention", "confidence": 0.80 },
+                { "person_name": "Tom Holland", "visible_username": null, "source_hint": "recognized celebrity photo", "confidence": 0.92 }
+              ]
+            }
+        """.trimIndent()
+        val parsed = JsonExtractionParser.parseFirstStageMulti(raw, SocialPlatform.INSTAGRAM, "gemini-3.5-flash-lite")
+        assertEquals(2, parsed.people.size)
+        assertEquals("Zendaya", parsed.people[0].personName)
+        assertEquals("Tom Holland", parsed.people[1].personName)
+    }
+
+    @Test
+    fun onDeviceTextFilter_stripsUiNoiseAndPreservesMultilingualNames() {
+        val cleaned = OnDeviceTextFilter.cleanOcrLines(
+            listOf(
+                "12:45 87% 5G",
+                "Follow Following 12.4K Likes",
+                "Shah Rukh Khan",
+                "शाहरुख खान",
+                "https://instagram.com/test",
+                "A"
+            )
+        )
+        assertFalse(cleaned.contains("12:45"))
+        assertFalse(cleaned.contains("87%"))
+        assertFalse(cleaned.contains("Follow"))
+        assertTrue(cleaned.contains("Shah Rukh Khan"))
+        assertTrue(cleaned.contains("शाहरुख खान"))
+    }
+
+    @Test
+    fun jsonParser_stage2_returnsAllCandidatesWithSingleHighConfidenceMatch() {
+        val raw = """
+            {
+              "person_name": "Example Celebrity",
+              "source_platform": "FACEBOOK",
+              "destination_platform": "INSTAGRAM",
+              "destination_username": "examplecelebrity",
+              "confidence": 0.96,
+              "uncertain": false,
+              "reason": "Official verified Instagram account.",
+              "candidates": [
+                { "username": "example_alt", "confidence": 0.62, "is_high_confidence": false, "reason": "Possible alt" },
+                { "username": "examplecelebrity", "confidence": 0.96, "is_high_confidence": true, "reason": "Official verified" },
+                { "username": "EXAMPLECELEBRITY", "confidence": 0.80, "is_high_confidence": false, "reason": "Duplicate" }
+              ]
+            }
+        """.trimIndent()
+        val parsed = JsonExtractionParser.parseSecondStage(
+            rawText = raw,
+            personName = "Example Celebrity",
+            sourcePlatform = SocialPlatform.FACEBOOK,
+            destinationPlatform = SocialPlatform.INSTAGRAM,
+            modelUsed = "gemini-3.5-flash-lite"
+        )
+        assertFalse(parsed.isUncertain)
+        assertEquals("examplecelebrity", parsed.destinationUsername)
+        assertEquals(2, parsed.candidates.size)
+        assertEquals("examplecelebrity", parsed.candidates[0].username)
+        assertTrue(parsed.candidates[0].isHighConfidence)
+        assertEquals("example_alt", parsed.candidates[1].username)
+        assertFalse(parsed.candidates[1].isHighConfidence)
+    }
+
+    @Test
+    fun supplementalSocialCandidates_recoversInstagramHandlesAndSkipsReserved() {
+        val ai = JsonExtractionParser.parseSecondStage(
+            rawText = """
+                {
+                  "person_name": "Example Celebrity",
+                  "source_platform": "FACEBOOK",
+                  "destination_platform": "INSTAGRAM",
+                  "destination_username": "official_handle",
+                  "confidence": 0.95,
+                  "uncertain": false,
+                  "candidates": [
+                    { "username": "official_handle", "confidence": 0.95, "is_high_confidence": true, "reason": "Verified" }
+                  ]
+                }
+            """.trimIndent(),
+            personName = "Example Celebrity",
+            sourcePlatform = SocialPlatform.FACEBOOK,
+            destinationPlatform = SocialPlatform.INSTAGRAM,
+            modelUsed = "gemini-3.5-flash-lite"
+        )
+        val collection = com.shroud.crossprofile.core.model.SearchResultCollection(
+            query = "Example Celebrity Instagram official profile",
+            searchUrl = "https://search.brave.com/search?q=test",
+            destinationPlatform = SocialPlatform.INSTAGRAM,
+            results = listOf(
+                SearchResultItem(1, "Official", "https://www.instagram.com/official_handle/", "", isSocialMatch = true),
+                SearchResultItem(2, "Alt", "https://www.instagram.com/second_handle/", "", isSocialMatch = true),
+                SearchResultItem(3, "Reel", "https://www.instagram.com/reel/abc123/", "", isSocialMatch = true)
+            ),
+            renderedPageText = "",
+            diagnostics = com.shroud.crossprofile.core.model.ExtractionDiagnostics(
+                searchUrl = "https://search.brave.com/search?q=test",
+                query = "test"
+            )
+        )
+        val merged = JsonExtractionParser.mergeWithSupplementalCandidates(ai, collection, SocialPlatform.INSTAGRAM)
+        assertEquals(2, merged.size)
+        assertEquals("official_handle", merged[0].username)
+        assertTrue(merged[0].isHighConfidence)
+        assertEquals("second_handle", merged[1].username)
+        assertFalse(merged[1].isHighConfidence)
+    }
+
+    @Test
+    fun searchQueryBuilder_supportsBraveAndGoogleSearchUrls() {
+        val braveUrl = SearchQueryBuilder.buildSearchUrl("Example Celebrity Instagram", com.shroud.crossprofile.core.model.SearchEngine.BRAVE)
+        assertTrue(braveUrl.startsWith("https://search.brave.com/search?q="))
+
+        val googleUrl = SearchQueryBuilder.buildSearchUrl("Example Celebrity Instagram", com.shroud.crossprofile.core.model.SearchEngine.GOOGLE)
+        assertTrue(googleUrl.startsWith("https://www.google.com/search?q="))
+        assertFalse(googleUrl.contains("customsearch"))
+    }
+
+    @Test
+    fun googlePageClassifier_unwrapsRedirectsAndDetectsSorryConsent() {
+        val unwrapped = BravePageClassifier.unwrapGoogleRedirectUrl(
+            "/url?q=https%3A%2F%2Fwww.instagram.com%2Fexamplecelebrity%2F&sa=U&ved=2ahUKE"
+        )
+        assertEquals("https://www.instagram.com/examplecelebrity/", unwrapped)
+
+        assertTrue(BravePageClassifier.isCaptchaUrl("https://www.google.com/sorry/index?continue=https://www.google.com/search"))
+        assertTrue(BravePageClassifier.isCaptchaUrl("https://consent.google.com/m?continue=https://www.google.com/search"))
+        assertTrue(BravePageClassifier.isSearchResultsUrl("https://www.google.com/search?q=Example+Celebrity+Instagram&hl=en"))
+        assertFalse(BravePageClassifier.isSearchResultsUrl("https://www.google.com/sorry/index?q=test"))
+    }
+
+    @Test
+    fun googleHtmlScraper_unwrapsRedirectsAndDecodesEscapedHydrationScripts() {
+        val html = """
+            <html>
+            <head><title>Example Celebrity Instagram - Google Search</title></head>
+            <body>
+              <div id="rso">
+                <div class="MjjYud">
+                  <div class="g">
+                    <a href="/url?q=https%3A%2F%2Fwww.instagram.com%2Fexamplecelebrity%2F&sa=U">
+                      <h3>Example Celebrity (@examplecelebrity) • Instagram photos</h3>
+                    </a>
+                    <div class="VwiC3b">12M Followers, Official Instagram account.</div>
+                  </div>
+                </div>
+              </div>
+              <script>
+                window.AF_initDataCallback({data:"https:\/\/www.instagram.com\/hidden_alt_handle\/ and https%3A%2F%2Fwww.instagram.com%2Fencoded_handle%2F"});
+              </script>
+            </body>
+            </html>
+        """.trimIndent()
+        val parsed = BraveHtmlScraper.parse(
+            html = html,
+            destinationPlatform = SocialPlatform.INSTAGRAM,
+            searchEngine = com.shroud.crossprofile.core.model.SearchEngine.GOOGLE
+        )
+        assertFalse(parsed.looksLikeCaptcha)
+        val urls = parsed.results.map { it.url }
+        assertTrue(urls.any { it.contains("instagram.com/examplecelebrity") })
+        assertTrue(urls.any { it.contains("instagram.com/hidden_alt_handle") })
+        assertTrue(urls.any { it.contains("instagram.com/encoded_handle") })
+    }
+
+    @Test
+    fun googleHtmlScraper_doesNotFalsePositiveCaptchaOnInlineScripts() {
+        val html = """
+            <html>
+            <head><title>Iswarya Menon Facebook official profile - Google Search</title></head>
+            <body>
+              <script>
+                window.googleConfig = { sorryUrl: "/sorry/index", recaptcha: "www.google.com/recaptcha/api.js", msg: "before you continue to google" };
+              </script>
+              <div id="rso">
+                <div class="mnr-c">
+                  <a data-rw="/url?q=https%3A%2F%2Fwww.facebook.com%2FIswaryamenonofficial%2F&sa=U" href="/url?q=https%3A%2F%2Fwww.facebook.com%2FIswaryamenonofficial%2F&sa=U">
+                    <div role="heading">Iswarya Menon (@Iswaryamenonofficial)</div>
+                  </a>
+                  <p>4.9M followers · This is my official page.</p>
+                </div>
+              </div>
+            </body>
+            </html>
+        """.trimIndent()
+        val parsed = BraveHtmlScraper.parse(
+            html = html,
+            destinationPlatform = SocialPlatform.FACEBOOK,
+            searchEngine = com.shroud.crossprofile.core.model.SearchEngine.GOOGLE
+        )
+        assertFalse(parsed.looksLikeCaptcha)
+        assertTrue(parsed.results.any { it.url.contains("facebook.com/Iswaryamenonofficial") })
+    }
+
+    @Test
+    fun googleHtmlScraper_extractsModernGotoOrganicCardsAndSynthesizesSocialUrls() {
+        val html = """
+            <html>
+            <head><title>Taylor Swift Instagram - Google Search</title></head>
+            <body>
+              <div id="rso">
+                <div class="MjjYud" data-hveid="CARD1">
+                  <div data-snf="dqs64d">Instagram&#160;&#183;&#160;taylorswift</div>
+                  <div data-snf="X87mVe">282M+ followers</div>
+                  <a href="/goto?url=CAES_ENCRYPTED_TOKEN_1">
+                    <div role="heading" data-snf="GuLy6c">Taylor Swift (@taylorswift) • Instagram photos and videos</div>
+                  </a>
+                  <div data-snf="nke7rc">Official Instagram account of Taylor Swift.</div>
+                </div>
+                <div class="MjjYud" data-hveid="CARD2">
+                  <div data-snf="dqs64d">Instagram&#160;&#183;&#160;taylornation</div>
+                  <a href="/goto?url=CAES_ENCRYPTED_TOKEN_2">
+                    <div role="heading">Taylor Nation</div>
+                  </a>
+                  <div data-snf="nke7rc">Official management account.</div>
+                </div>
+                <a href="/goto?url=CAES_CITATION_3" aria-label="Instagram&#160;&#183;&#160;tswift_verified">Citation</a>
+              </div>
+            </body>
+            </html>
+        """.trimIndent()
+        val parsed = BraveHtmlScraper.parse(
+            html = html,
+            destinationPlatform = SocialPlatform.INSTAGRAM,
+            searchEngine = com.shroud.crossprofile.core.model.SearchEngine.GOOGLE
+        )
+        assertFalse(parsed.looksLikeCaptcha)
+        val urls = parsed.results.map { it.url }
+        assertTrue(urls.any { it.equals("https://www.instagram.com/taylorswift/", ignoreCase = true) })
+        assertTrue(urls.any { it.equals("https://www.instagram.com/taylornation/", ignoreCase = true) })
+        assertTrue(urls.any { it.equals("https://www.instagram.com/tswift_verified/", ignoreCase = true) })
+    }
+
+    @Test
+    fun googlePageClassifier_detectsSearchGuardStubAndSynthesizesHandles() {
+        assertTrue(BravePageClassifier.isGoogleOrganicGotoUrl("/goto?url=CAESabcd1234"))
+        assertTrue(
+            BravePageClassifier.isGoogleSearchGuardStub(
+                url = "https://www.google.com/search?q=Taylor+Swift+Instagram",
+                pageTitle = "Google Search",
+                visibleText = "Please click here if you are not redirected within a few seconds.",
+                genuineResultCount = 0
+            )
+        )
+        assertFalse(
+            BravePageClassifier.isGoogleSearchGuardStub(
+                url = "https://www.google.com/search?q=Taylor+Swift+Instagram",
+                pageTitle = "Google Search",
+                visibleText = "Please click here...",
+                genuineResultCount = 3
+            )
+        )
+        assertFalse(
+            BravePageClassifier.isGoogleSearchGuardStub(
+                url = "https://search.brave.com/search?q=Taylor+Swift+Instagram",
+                pageTitle = "Google Search",
+                visibleText = "short",
+                genuineResultCount = 0
+            )
+        )
+
+        assertEquals(
+            "https://www.instagram.com/taylorswift/",
+            BravePageClassifier.synthesizeSocialUrlFromCardText(
+                title = "Taylor Swift",
+                sourceHeader = "Instagram\u00A0·\u00A0taylorswift",
+                snippet = "282M followers",
+                destinationPlatform = SocialPlatform.INSTAGRAM
+            )
+        )
+        assertEquals(
+            "https://www.facebook.com/Iswaryamenonofficial/",
+            BravePageClassifier.synthesizeSocialUrlFromCardText(
+                title = "Iswarya Menon (@Iswaryamenonofficial)",
+                sourceHeader = "Facebook\u00A0·\u00A0Iswarya Menon",
+                snippet = "4.9M followers",
+                destinationPlatform = SocialPlatform.FACEBOOK
+            )
+        )
+        assertEquals(
+            "https://www.instagram.com/example_user/",
+            BravePageClassifier.synthesizeSocialUrlFromCardText(
+                title = "Example User",
+                sourceHeader = "https://www.instagram.com › example_user",
+                snippet = "Official profile",
+                destinationPlatform = SocialPlatform.INSTAGRAM
+            )
+        )
+        // Multi-word display name without @handle must NOT synthesize a fake username
+        assertNull(
+            BravePageClassifier.synthesizeSocialUrlFromCardText(
+                title = "Iswarya Menon",
+                sourceHeader = "Facebook\u00A0·\u00A0Iswarya Menon",
+                snippet = "Actor",
+                destinationPlatform = SocialPlatform.FACEBOOK
+            )
+        )
+        // Generic word must be rejected
+        assertNull(
+            BravePageClassifier.synthesizeSocialUrlFromCardText(
+                title = "Photos",
+                sourceHeader = "Instagram · Photos",
+                snippet = "",
+                destinationPlatform = SocialPlatform.INSTAGRAM
+            )
+        )
+    }
+
+    @Test
+    fun pipelineStage_usesSelectedSearchEngineLabels() {
+        val google = com.shroud.crossprofile.core.model.SearchEngine.GOOGLE
+        val brave = com.shroud.crossprofile.core.model.SearchEngine.BRAVE
+        assertTrue(
+            com.shroud.crossprofile.core.model.PipelineStage.OPENING_BRAVE_SEARCH
+                .labelFor(google).contains("Google Search")
+        )
+        assertFalse(
+            com.shroud.crossprofile.core.model.PipelineStage.OPENING_BRAVE_SEARCH
+                .labelFor(google).contains("Brave")
+        )
+        assertTrue(
+            com.shroud.crossprofile.core.model.PipelineStage.LOADING_RESULTS
+                .detailFor(google).contains("Google Search")
+        )
+        assertTrue(
+            com.shroud.crossprofile.core.model.PipelineStage.OPENING_BRAVE_SEARCH
+                .labelFor(brave).contains("Brave Search")
+        )
+    }
+
+    @Test
+    fun supplementalCandidates_usesGoogleSearchEngineAttributionAndSocialCards() {
+        val ai = JsonExtractionParser.parseSecondStage(
+            rawText = """
+                {
+                  "person_name": "Iswarya Menon",
+                  "source_platform": "INSTAGRAM",
+                  "destination_platform": "FACEBOOK",
+                  "destination_username": null,
+                  "confidence": 0.0,
+                  "uncertain": true,
+                  "candidates": []
+                }
+            """.trimIndent(),
+            personName = "Iswarya Menon",
+            sourcePlatform = SocialPlatform.INSTAGRAM,
+            destinationPlatform = SocialPlatform.FACEBOOK,
+            modelUsed = "gemini-3.5-flash-lite"
+        )
+        val collection = com.shroud.crossprofile.core.model.SearchResultCollection(
+            query = "Iswarya Menon Facebook official profile",
+            searchUrl = "https://www.google.com/search?q=Iswarya+Menon+Facebook+official+profile",
+            destinationPlatform = SocialPlatform.FACEBOOK,
+            searchEngine = com.shroud.crossprofile.core.model.SearchEngine.GOOGLE,
+            results = listOf(
+                SearchResultItem(
+                    position = 1,
+                    title = "Iswarya Menon (@Iswaryamenonofficial)",
+                    url = "https://www.google.com/goto?url=CAES_ENCRYPTED_FB",
+                    snippet = "Facebook · Iswarya Menon • 4.9M followers",
+                    section = "google_social_goto",
+                    isSocialMatch = true
+                )
+            ),
+            renderedPageText = "",
+            diagnostics = com.shroud.crossprofile.core.model.ExtractionDiagnostics(
+                searchUrl = "https://www.google.com/search?q=test",
+                query = "test",
+                searchEngine = com.shroud.crossprofile.core.model.SearchEngine.GOOGLE
+            )
+        )
+        val merged = JsonExtractionParser.mergeWithSupplementalCandidates(ai, collection, SocialPlatform.FACEBOOK)
+        assertEquals(1, merged.size)
+        assertEquals("Iswaryamenonofficial", merged[0].username)
+        assertTrue(merged[0].isHighConfidence)
+        assertTrue(merged[0].reason.orEmpty().contains("Google Search"))
+    }
+
+    @Test
+    fun safeLogger_redactsApiKeys() {
+        val msg = "Headers: x-goog-api-key: AIzaSyDummyKeyValue123456789012345 Authorization: Bearer sk-1234567890abcdef12345678"
+        val redacted = SafeLogger.redact(msg)
+        assertFalse(redacted.contains("AIzaSyDummyKeyValue123456789012345"))
+        assertFalse(redacted.contains("sk-1234567890abcdef12345678"))
+        assertTrue(redacted.contains("[REDACTED]"))
+    }
+}

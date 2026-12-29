@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CrossProfile — Find Matching Facebook &amp; Instagram Profiles on Android (Open-Source APK)</title>
+  <meta name="description" content="Free, open-source, no-root Android app (APK) for reverse social profile lookup and bidirectional Facebook ⇄ Instagram discovery. BYOK Google Gemini &amp; DeepSeek AI vision, embedded Google Search &amp; Brave Search WebView scraping, Multi-Detection, Quick Settings Tile, Floating Bubble, and optional on-device ONNX screening." />
+  <meta name="keywords" content="CrossProfile, find Instagram from Facebook Android app, find Facebook from Instagram, reverse social profile lookup, OSINT Android app, social media profile finder APK, Jetpack Compose Android app, Gemini API Android, DeepSeek vision Android, Brave Search WebView scraper, Google Search WebView, ONNX Runtime Android, open source Android app, FOSS APK" />
+  <meta name="author" content="Shroud15" />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#131318" />
+  <link rel="canonical" href="https://shroud15.github.io/CrossProfile/" />
+  <link rel="icon" type="image/png" href="assets/icon.png" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="CrossProfile" />
+  <meta property="og:title" content="CrossProfile — Open-Source Facebook ⇄ Instagram Profile Finder for Android" />
+  <meta property="og:description" content="One tap from any screenshot. BYOK Gemini &amp; DeepSeek AI vision, embedded Google Search &amp; Brave Search WebView, Multi-Detection bubble, on-device ONNX screening, zero trackers." />
+  <meta property="og:url" content="https://shroud15.github.io/CrossProfile/" />
+  <meta property="og:image" content="https://shroud15.github.io/CrossProfile/assets/social-preview.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+  <meta property="og:image:alt" content="CrossProfile — Open-Source No-Root Android App for Facebook and Instagram Profile Lookup" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="CrossProfile — Open-Source Facebook ⇄ Instagram Profile Finder" />
+  <meta name="twitter:description" content="Free, no-root Android APK with BYOK Gemini &amp; DeepSeek vision AI, Google &amp; Brave Search WebView scraping, and zero trackers." />
+  <meta name="twitter:image" content="https://shroud15.github.io/CrossProfile/assets/social-preview.png" />
+
+  <!-- Structured Data: SoftwareApplication -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "CrossProfile",
+    "alternateName": "CrossProfile — Facebook and Instagram Profile Finder",
+    "description": "Free, open-source, no-root Android app for bidirectional Facebook and Instagram profile lookup using BYOK Google Gemini or DeepSeek vision AI, embedded Google Search and Brave Search WebView scraping, Multi-Detection, and optional on-device ONNX screening.",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Android 9.0+",
+    "softwareVersion": "1.0.0",
+    "url": "https://shroud15.github.io/CrossProfile/",
+    "downloadUrl": "https://github.com/Shroud15/CrossProfile/releases/latest",
+    "codeRepository": "https://github.com/Shroud15/CrossProfile",
+    "license": "https://opensource.org/licenses/MIT",
+    "isAccessibleForFree": true,
+    "image": "https://shroud15.github.io/CrossProfile/assets/social-preview.png",
+    "author": {
+      "@type": "Person",
+      "name": "Shroud15",
+      "url": "https://github.com/Shroud15"
+    },
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "featureList": [
+      "Bidirectional Facebook and Instagram profile lookup (FB, FB Lite, IG, IG Lite)",
+      "BYOK Google Gemini and DeepSeek AI vision with zero intermediary backend",
+      "Live Google Search and Brave Search embedded WebView scraper (foreground & background)",
+      "Multi-Detection mode (up to 6 people) with Messenger-style floating results bubble",
+      "Quick Settings Tile, draggable Floating Bubble, and popup-free Android 11+ screenshot capture",
+      "Local Room history with full-screen Search Details and pinch-to-zoom screenshot viewer",
+      "Optional on-device ONNX screening (YuNet, YOLO11n/YOLOv8n, PP-OCRv3, multilingual INT8 NER)"
+    ]
+  }
+  </script>
+
+  <!-- Structured Data: FAQPage -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Does CrossProfile require root or a paid search API?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. CrossProfile works on standard Android 9.0 to 16+ devices with no root required. It searches the real Google Search or Brave Search website inside an embedded WebView instead of relying on paid Search APIs."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Which AI providers does CrossProfile support?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "CrossProfile supports Bring Your Own Key (BYOK) access to Google Gemini (defaulting to gemini-3.5-flash-lite with live model discovery) and DeepSeek (official vision-capable deepseek-flash). Text-only models are explicitly rejected rather than simulated."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Where are my API keys and screenshots stored?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "API keys are encrypted at rest with Android Keystore AES-256-GCM, sent strictly in HTTP headers, redacted from logs, and excluded from backups. Saved screenshots and search metadata stay strictly in private local app storage and are removed when you delete an entry or clear history."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Why does CrossProfile request Accessibility permission?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "AccessibilityService is configured with canRetrieveWindowContent set to false so it never reads screen text. It is used solely to detect whether Facebook or Instagram is active, take popup-free screenshots on Android 11+, and apply a 1.5-second accidental Back-button guard after opening a profile."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "What happens if Google Search or Brave Search shows a CAPTCHA?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "CrossProfile never attempts to solve or bypass CAPTCHAs. If a search engine shows a verification or consent page, CrossProfile opens the interactive WebView so you can complete it directly."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How can I verify that my downloaded APK is authentic?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Every GitHub Release includes SHA256SUMS.txt covering both Release and Debug APKs. You can run sha256sum -c SHA256SUMS.txt and verify the signing certificate SHA-256 fingerprint using apksigner."
+        }
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg: #100F16;
+      --surface: #1B1A24;
+      --surface-high: #252333;
+      --primary: #C9BEFF;
+      --primary-solid: #5B3CE6;
+      --teal: #7FD5D4;
+      --teal-bg: #004F4F;
+      --text: #F2EEF8;
+      --muted: #B8B1C7;
+      --border: rgba(201, 190, 255, 0.16);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", sans-serif;
+      background:
+        radial-gradient(900px 520px at 12% 0%, rgba(91, 60, 230, 0.28), transparent 65%),
+        radial-gradient(760px 480px at 92% 18%, rgba(0, 145, 145, 0.22), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    a { color: var(--teal); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .container { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
+    header {
+      position: sticky; top: 0; z-index: 20;
+      backdrop-filter: blur(14px);
+      background: rgba(16, 15, 22, 0.78);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 0; gap: 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; color: var(--text); font-weight: 800; font-size: 1.08rem; }
+    .brand img { width: 34px; height: 34px; border-radius: 10px; }
+    .nav-links { display: flex; gap: 18px; font-size: 0.92rem; flex-wrap: wrap; }
+    .nav-links a { color: var(--muted); font-weight: 500; }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+
+    .hero { padding: 48px 0 36px; text-align: center; }
+    .pill {
+      display: inline-block; padding: 6px 14px; border-radius: 999px;
+      background: rgba(91, 60, 230, 0.22); border: 1px solid rgba(201, 190, 255, 0.36);
+      color: #E5DEFF; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em;
+    }
+    h1 {
+      font-size: clamp(2.2rem, 5vw, 3.6rem);
+      line-height: 1.1; margin: 18px 0 14px; letter-spacing: -0.02em;
+    }
+    .hero p.lead {
+      max-width: 720px; margin: 0 auto 28px; color: var(--muted); font-size: 1.08rem;
+    }
+    .cta-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-bottom: 34px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 13px 22px; border-radius: 999px; font-weight: 700; font-size: 0.96rem;
+      border: 1px solid var(--border); transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .btn:hover { text-decoration: none; transform: translateY(-1px); }
+    .btn-primary { background: var(--primary-solid); border-color: rgba(201,190,255,0.4); color: #fff; }
+    .btn-secondary { background: var(--surface-high); color: var(--text); }
+    .btn-teal { background: rgba(0, 79, 79, 0.72); border-color: rgba(127, 213, 212, 0.42); color: #BAF5F4; }
+    .hero-banner {
+      width: 100%; border-radius: 24px; border: 1px solid var(--border);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+      display: block;
+    }
+
+    section { padding: 48px 0; }
+    h2 { font-size: 1.75rem; margin: 0 0 10px; letter-spacing: -0.015em; }
+    .section-sub { color: var(--muted); margin: 0 0 26px; max-width: 700px; }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 22px; padding: 22px;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 1.08rem; color: var(--primary); }
+    .card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+
+    .verify-box {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 22px; padding: 22px; overflow-x: auto;
+    }
+    pre {
+      margin: 10px 0 0; padding: 14px; border-radius: 14px;
+      background: #0B0A10; border: 1px solid var(--border);
+      color: #E5DEFF; font-size: 0.85rem; overflow-x: auto;
+    }
+    .fingerprint {
+      word-break: break-all; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.84rem; color: var(--teal);
+    }
+
+    details {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 16px 20px; margin-bottom: 10px;
+    }
+    summary { cursor: pointer; font-weight: 700; color: var(--text); }
+    details p { margin: 10px 0 0; color: var(--muted); font-size: 0.95rem; }
+
+    footer {
+      border-top: 1px solid var(--border); padding: 28px 0 40px;
+      color: var(--muted); font-size: 0.88rem; text-align: center;
+    }
+    footer a { color: var(--primary); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="#">
+        <img src="assets/icon.png" alt="CrossProfile icon" />
+        <span>CrossProfile</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#verify">Verify APK</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/Shroud15/CrossProfile">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <span class="pill">OPEN-SOURCE · NO ROOT · ANDROID 9.0–16+ · MIT</span>
+      <h1>Find Matching Facebook ⇄ Instagram Profiles in One Tap</h1>
+      <p class="lead">
+        <strong>CrossProfile</strong> is a free, zero-tracker Android app for reverse social profile lookup.
+        Bring your own <strong>Gemini</strong> or <strong>DeepSeek</strong> vision key, search the live
+        <strong>Google Search</strong> or <strong>Brave Search</strong> website in-app, and jump straight to the matching profile.
+      </p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="https://github.com/Shroud15/CrossProfile/releases/latest">Download APK (v1.0.0)</a>
+        <a class="btn btn-teal" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/Shroud15/CrossProfile">Add to Obtainium</a>
+        <a class="btn btn-secondary" href="https://github.com/Shroud15/CrossProfile">View Source on GitHub</a>
+      </div>
+      <img class="hero-banner" src="assets/banner.png" alt="CrossProfile studio hero banner" width="1600" height="800" />
+    </section>
+
+    <section id="features">
+      <h2>Built for Fast, Honest Cross-Platform Lookup</h2>
+      <p class="section-sub">Two-stage AI workflow using the exact same selected provider and model end-to-end, backed by real WebView search results.</p>
+      <div class="grid">
+        <div class="card">
+          <h3>Bidirectional FB ⇄ IG</h3>
+          <p>Works across Facebook, FB Lite, Instagram, IG Lite, and custom package overrides with safe HTTPS handle validation.</p>
+        </div>
+        <div class="card">
+          <h3>Google &amp; Brave WebView</h3>
+          <p>Scrapes the live Google Search or Brave Search website in foreground or background mode — zero commercial search APIs.</p>
+        </div>
+        <div class="card">
+          <h3>BYOK Gemini &amp; DeepSeek</h3>
+          <p>Uses your own key for Gemini (<code>gemini-3.5-flash-lite</code> default with live model discovery) or DeepSeek (<code>deepseek-flash</code>).</p>
+        </div>
+        <div class="card">
+          <h3>Multi-Detection Bubble</h3>
+          <p>Detects up to 6 distinct people or public figures in one screenshot and opens a Messenger-style bubble with both FB &amp; IG links.</p>
+        </div>
+        <div class="card">
+          <h3>Tile, Bubble &amp; Direct Capture</h3>
+          <p>Trigger from Quick Settings, a draggable Floating Bubble, or Home picker. Popup-free Android 11+ capture with Android 9–10 fallback.</p>
+        </div>
+        <div class="card">
+          <h3>On-Device ONNX Screening</h3>
+          <p>Optional modular packs: YuNet face, YOLO11n (with YOLOv8n mirror fallback), PP-OCRv3 mobile, and multilingual INT8 NER.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="privacy">
+      <h2>Privacy &amp; Security by Design</h2>
+      <p class="section-sub">Zero telemetry, zero analytics, zero intermediary servers. Everything sensitive stays on your phone.</p>
+      <div class="grid">
+        <div class="card">
+          <h3>Android Keystore Encryption</h3>
+          <p>API keys are encrypted at rest with AES-256-GCM, sent strictly via HTTP headers, redacted from logs, and excluded from cloud backups.</p>
+        </div>
+        <div class="card">
+          <h3>Minimal Accessibility Scope</h3>
+          <p><code>canRetrieveWindowContent="false"</code> guarantees CrossProfile never reads screen text — only foreground package names and user-triggered screenshots.</p>
+        </div>
+        <div class="card">
+          <h3>Local History &amp; Full-Screen Viewer</h3>
+          <p>Review searchable history, full-screen Search Details, and pinch/double-tap zoomable screenshots stored strictly in private app storage.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="verify">
+      <h2>Verify Your Release APK</h2>
+      <p class="section-sub">Every tagged GitHub Release is signed with a dedicated 4,096-bit RSA key, strips Google Play's <code>DEPENDENCY_INFO_BLOCK</code>, and includes <code>SHA256SUMS.txt</code>.</p>
+      <div class="verify-box">
+        <div><strong>Official Release Signing Certificate SHA-256:</strong></div>
+        <div class="fingerprint">18:F0:F7:15:48:87:CB:F6:F7:6A:62:F7:E2:EA:E8:13:77:64:5E:4C:C1:C6:06:57:95:8C:54:BE:F3:AB:59:66</div>
+        <pre>sha256sum -c SHA256SUMS.txt
+apksigner verify --print-certs CrossProfile-v1.0.0-release.apk</pre>
+      </div>
+    </section>
+
+    <section id="faq">
+      <h2>Frequently Asked Questions</h2>
+      <details>
+        <summary>Does CrossProfile require root or a paid search API?</summary>
+        <p>No. It runs on standard Android 9.0–16+ devices without root and scrapes the live Google Search or Brave Search website inside an embedded WebView.</p>
+      </details>
+      <details>
+        <summary>Which AI models are supported?</summary>
+        <p>Google Gemini (default <code>gemini-3.5-flash-lite</code>, plus live model discovery) and DeepSeek (<code>deepseek-flash</code>). Text-only models are explicitly rejected rather than simulated.</p>
+      </details>
+      <details>
+        <summary>What happens when Google or Brave shows a CAPTCHA?</summary>
+        <p>CrossProfile never bypasses CAPTCHAs. When a verification or consent screen appears, it surfaces the interactive WebView so you can complete it directly.</p>
+      </details>
+      <details>
+        <summary>Are my screenshots or API keys uploaded to any developer server?</summary>
+        <p>No. CrossProfile has no backend server. Screenshots go directly to the AI provider you configured, and saved history/keys remain in private encrypted/sandboxed app storage.</p>
+      </details>
+      <details>
+        <summary>How do I get automatic updates?</summary>
+        <p>Use the <strong>Add to Obtainium</strong> button above to subscribe directly to CrossProfile's GitHub Releases.</p>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <p>
+        <strong>CrossProfile</strong> · Open Source under the <a href="https://github.com/Shroud15/CrossProfile/blob/main/LICENSE">MIT License</a> ·
+        Built by <a href="https://github.com/Shroud15">Shroud15</a> ·
+        <a href="https://github.com/Shroud15/CrossProfile/blob/main/SECURITY.md">Security</a> ·
+        <a href="https://github.com/Shroud15/CrossProfile/blob/main/ARCHITECTURE_AND_TESTING.md">Architecture</a>
+      </p>
+      <p>Independent project — not affiliated with Meta (Facebook/Instagram), Google, Brave Software, or DeepSeek.</p>
+    </div>
+  </footer>
+</body>
+</html>

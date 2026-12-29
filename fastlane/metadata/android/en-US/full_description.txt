@@ -1,0 +1,19 @@
+CrossProfile is an open-source, no-root Android app for bidirectional Facebook ⇄ Instagram profile discovery and reverse social profile lookup.
+
+Tap the Quick Settings Tile, draggable Floating Bubble, or pick a screenshot from Home to find someone's corresponding account in seconds. CrossProfile runs a two-stage AI workflow using your own API key (BYOK) for Google Gemini or DeepSeek, bridged by the real Google Search or Brave Search website inside an embedded WebView — no paid search APIs and no developer backend.
+
+Key Features:
+• Bidirectional FB ⇄ IG lookup supporting Facebook, FB Lite, Instagram, IG Lite, and custom package names
+• Real Google Search and Brave Search WebView scraping (foreground and background modes)
+• Multi-Detection mode (up to 6 people) with a Messenger-style floating results bubble showing both FB & IG matches
+• Popup-free direct screenshots on Android 11+ via AccessibilityService (MediaProjection fallback on Android 9–10)
+• 1.5s accidental Back-button guard when opening a profile
+• Searchable local Room history with full-screen Search Details cards and pinch/double-tap zoomable screenshot viewer
+• Optional modular on-device ONNX screening (YuNet face, YOLO11n/YOLOv8n person, PP-OCRv3 mobile detector + script packs, multilingual INT8 NER)
+• Material 3 Expressive UI with Light, Dark, System, and dynamic color themes
+
+Privacy & Security:
+• API keys encrypted at rest with Android Keystore AES-256-GCM and redacted from logs
+• AccessibilityService sets canRetrieveWindowContent="false" (never reads screen text)
+• Zero trackers, zero analytics, cloud backups disabled
+• Never attempts to bypass CAPTCHAs — surfaces the interactive WebView for direct user verification

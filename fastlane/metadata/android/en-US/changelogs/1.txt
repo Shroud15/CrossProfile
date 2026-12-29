@@ -1,0 +1,7 @@
+Initial public v1.0.0 release:
+- Bidirectional Facebook & Instagram lookup with BYOK Gemini & DeepSeek vision AI
+- Embedded Google Search & Brave Search WebView (foreground & background modes)
+- Multi-Detection mode & dual-platform floating results bubble
+- Full-screen History detail cards & pinch/double-tap zoomable screenshot viewer
+- Optional modular on-device ONNX screening (YuNet, YOLO11n/YOLOv8n, PP-OCRv3, NER)
+- Production 4,096-bit RSA release signing & clean FOSS build

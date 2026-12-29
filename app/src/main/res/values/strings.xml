@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">CrossProfile</string>
+    <string name="accessibility_service_label">CrossProfile Platform Detector</string>
+    <string name="accessibility_service_description">Detects whether Facebook or Instagram (including Lite versions) is currently open so CrossProfile can automatically pick the right search direction.</string>
+    <string name="channel_capture_name">Screen Capture</string>
+    <string name="channel_capture_desc">Active while CrossProfile captures a single screenshot for profile analysis.</string>
+    <string name="channel_bubble_name">Floating Bubble</string>
+    <string name="channel_bubble_desc">Keeps the optional CrossProfile floating button available over social apps.</string>
+    <string name="channel_pipeline_name">Profile Identification</string>
+    <string name="channel_pipeline_desc">Shows live status while CrossProfile analyzes a profile and searches via Google Search or Brave Search.</string>
+</resources>

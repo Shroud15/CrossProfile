@@ -1,0 +1,417 @@
+package com.shroud.crossprofile.ai
+
+import com.shroud.crossprofile.browser.BravePageClassifier
+import com.shroud.crossprofile.core.model.DetectedPerson
+import com.shroud.crossprofile.core.model.MultiProfileExtractionResult
+import com.shroud.crossprofile.core.model.ProfileCandidate
+import com.shroud.crossprofile.core.model.ProfileExtractionResult
+import com.shroud.crossprofile.core.model.ProfileIdentificationResult
+import com.shroud.crossprofile.core.model.SearchEngine
+import com.shroud.crossprofile.core.model.SearchResultCollection
+import com.shroud.crossprofile.core.model.SocialPlatform
+import com.shroud.crossprofile.core.util.UsernameValidator
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+
+/**
+ * Shared prompt templates and strict structured JSON parser for both Gemini and DeepSeek providers.
+ */
+object JsonExtractionParser {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    fun buildFirstStagePrompt(sourcePlatform: SocialPlatform): String = when (sourcePlatform) {
+        SocialPlatform.FACEBOOK -> """
+            You are analyzing a screenshot of an Android screen showing a Facebook profile or public page.
+            Your ONLY task is to identify and extract the main profile or page name displayed at the top of the profile.
+            Do NOT search for or guess the person's Instagram username.
+
+            Ignore completely:
+            - Comments, replies, and comment authors
+            - Advertisements and sponsored posts
+            - "People You May Know" or suggested accounts
+            - Navigation labels, buttons, timestamps, reaction counts
+            - Names of other people tagged in posts
+
+            Respond with ONLY a valid JSON object matching this exact schema:
+            {
+              "person_name": "Full profile or page name",
+              "source_platform": "FACEBOOK",
+              "visible_username": "handle if visibly shown, otherwise null",
+              "additional_context": "brief role/category/bio clue (max 12 words) to distinguish homonyms, or null",
+              "confidence": 0.95
+            }
+            If no Facebook profile name is clearly visible, set "person_name" to "" and "confidence" to 0.0.
+        """.trimIndent()
+
+        SocialPlatform.INSTAGRAM -> """
+            You are analyzing a screenshot of an Android screen showing an Instagram profile.
+            Your ONLY task is to identify and extract the main profile's display name and visible username.
+            Do NOT search for or guess the person's Facebook username.
+
+            Ignore completely:
+            - Comments, captions mentioning other users
+            - Advertisements and sponsored reels
+            - "Suggested for you" accounts
+            - Navigation labels, buttons, follower counts, UI chrome
+
+            Respond with ONLY a valid JSON object matching this exact schema:
+            {
+              "person_name": "Profile display name (or username if no display name)",
+              "source_platform": "INSTAGRAM",
+              "visible_username": "instagram username without @ if visible, otherwise null",
+              "additional_context": "brief bio/category clue (max 12 words) to distinguish homonyms, or null",
+              "confidence": 0.95
+            }
+            If no Instagram profile is clearly visible, set "person_name" to "" and "confidence" to 0.0.
+        """.trimIndent()
+    }
+
+    fun buildSecondStagePrompt(
+        personName: String,
+        sourcePlatform: SocialPlatform,
+        destinationPlatform: SocialPlatform,
+        scrapedContext: String,
+        hasAttachedScreenshots: Boolean,
+        searchEngine: SearchEngine = SearchEngine.BRAVE
+    ): String {
+        val engineName = searchEngine.displayName
+        val screenshotNote = if (hasAttachedScreenshots) {
+            "\nOne or more screenshots of the rendered $engineName results page are attached because automated text/DOM extraction was incomplete. Read all visible result titles, URLs, snippets, and handles from the attached screenshots together with the extracted text below."
+        } else {
+            ""
+        }
+        val googleHandleHint = if (searchEngine == SearchEngine.GOOGLE) {
+            "\nNote for Google Search: official handles frequently appear in result titles/headers such as \"Instagram · <handle>\", \"(@<handle>)\", or AI Overview citation cards even when outbound href links are wrapped by Google."
+        } else {
+            ""
+        }
+
+        return """
+            You are analyzing the FULL webpage data scraped from real $engineName results (loaded completely in one pass without scrolling) by the CrossProfile app to find the corresponding official ${destinationPlatform.displayName} profiles for a person discovered on ${sourcePlatform.displayName}.
+
+            Target person: "$personName"
+            Source platform: ${sourcePlatform.name}
+            Destination platform: ${destinationPlatform.name}$screenshotNote$googleHandleHint
+
+            Rules:
+            1. Use ONLY the provided full scraped $engineName webpage data (structured results, outbound links, metadata/JSON-LD, full rendered text, and attached screenshot if any). Do NOT invent usernames from memory if they are not supported by the scraped webpage.
+            2. Extract ALL plausible ${destinationPlatform.displayName} account usernames/slugs found in the scraped results for "$personName" (up to 6 distinct accounts), ordered from highest confidence to lowest!
+            3. Mark the single best / official / verified account as "is_high_confidence": true and place it in "destination_username". All other possible matching accounts should have "is_high_confidence": false.
+            4. Reject non-profile paths like /p/, /reel/, /reels/, /explore/, /pages/, /groups/, /watch/, /login/, /share/, news articles, and unrelated domains.
+            5. For Instagram, return only the bare username (no leading @, no URL).
+            6. For Facebook, return the bare username / public page slug, OR "profile.php?id=<digits>" if only a numeric profile URL appears.
+            7. If NO ${destinationPlatform.displayName} profile appears at all in the scraped data, set "uncertain" to true, "destination_username" to null, and "candidates" to [].
+
+            Respond with ONLY a valid JSON object matching this exact schema:
+            {
+              "person_name": "$personName",
+              "source_platform": "${sourcePlatform.name}",
+              "destination_platform": "${destinationPlatform.name}",
+              "destination_username": "best_username_or_null",
+              "confidence": 0.94,
+              "uncertain": false,
+              "reason": "Brief 1-sentence reason referencing the top matched result",
+              "candidates": [
+                {
+                  "username": "best_username",
+                  "confidence": 0.94,
+                  "is_high_confidence": true,
+                  "reason": "Official verified account"
+                },
+                {
+                  "username": "possible_alt_username",
+                  "confidence": 0.65,
+                  "is_high_confidence": false,
+                  "reason": "Possible matching profile"
+                }
+              ]
+            }
+
+            --- FULL SCRAPED ${engineName.uppercase()} WEBPAGE DATA ---
+            $scrapedContext
+        """.trimIndent()
+    }
+
+    fun parseFirstStage(
+        rawText: String,
+        fallbackPlatform: SocialPlatform,
+        modelUsed: String
+    ): ProfileExtractionResult {
+        val obj = extractJsonObject(rawText)
+            ?: throw IllegalArgumentException("Model did not return valid JSON for profile extraction.")
+
+        val name = obj["person_name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val platformStr = obj["source_platform"]?.jsonPrimitive?.contentOrNull
+        val platform = SocialPlatform.fromString(platformStr) ?: fallbackPlatform
+        val visibleUsername = obj["visible_username"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            ?.removePrefix("@")
+        val context = obj["additional_context"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+        val confidence = (obj["confidence"]?.jsonPrimitive?.doubleOrNull ?: 0.0).coerceIn(0.0, 1.0)
+
+        return ProfileExtractionResult(
+            personName = name,
+            sourcePlatform = platform,
+            visibleUsername = visibleUsername,
+            additionalContext = context,
+            confidence = confidence,
+            rawResponse = rawText.take(2_000),
+            modelUsed = modelUsed
+        )
+    }
+
+    fun buildFirstStageMultiPrompt(sourcePlatform: SocialPlatform): String = """
+        You are analyzing a screenshot of an Android screen (${sourcePlatform.displayName}) in MULTI-DETECTION mode.
+        Extract EVERY distinct person, creator, public figure, or profile name present in this screenshot from TWO sources:
+        1. Visible text names & usernames (profile headers, captions, tags, mentions, post authors, overlaid labels).
+        2. Famous celebrities or recognizable public figures visible in ANY photo or video frame in the screenshot — even if their name is NOT written as text, visually recognize them and include their real full name!
+
+        Ignore:
+        - Navigation labels, buttons, timestamps, UI chrome ("Like", "Share", "Follow", "Home", "Reels")
+        - Advertisements/brand slogans unless they are the main public page
+        - Duplicate mentions of the same person (deduplicate to their best canonical name)
+        - Generic guesses for unknown private individuals whose name isn't shown and who aren't famous public figures
+
+        Return at most 6 distinct people ordered from most prominent to least prominent.
+        Respond with ONLY a valid JSON object matching this exact schema:
+        {
+          "source_platform": "${sourcePlatform.name}",
+          "people": [
+            {
+              "person_name": "Full Name",
+              "visible_username": "handle_without_at_or_null",
+              "source_hint": "profile text | mention | recognized celebrity photo",
+              "confidence": 0.95
+            }
+          ]
+        }
+        If no people or celebrities can be identified, return {"source_platform": "${sourcePlatform.name}", "people": []}.
+    """.trimIndent()
+
+    fun parseFirstStageMulti(
+        rawText: String,
+        fallbackPlatform: SocialPlatform,
+        modelUsed: String
+    ): MultiProfileExtractionResult {
+        val obj = extractJsonObject(rawText)
+            ?: throw IllegalArgumentException("Model did not return valid JSON for multi-profile extraction.")
+        val platform = SocialPlatform.fromString(obj["source_platform"]?.jsonPrimitive?.contentOrNull)
+            ?: fallbackPlatform
+        val arr = obj["people"] as? kotlinx.serialization.json.JsonArray
+        val seen = mutableSetOf<String>()
+        val people = mutableListOf<DetectedPerson>()
+
+        if (arr != null) {
+            for (elem in arr) {
+                val po = elem as? JsonObject ?: continue
+                val name = po["person_name"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+                if (name.length < 2) continue
+                val norm = name.lowercase().replace(Regex("\\s+"), " ")
+                if (!seen.add(norm)) continue
+                val user = po["visible_username"]?.jsonPrimitive?.contentOrNull
+                    ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                    ?.removePrefix("@")
+                val hint = po["source_hint"]?.jsonPrimitive?.contentOrNull
+                    ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                val conf = (po["confidence"]?.jsonPrimitive?.doubleOrNull ?: 0.0).coerceIn(0.0, 1.0)
+                if (conf >= 0.40) {
+                    people.add(DetectedPerson(name, user, hint, conf))
+                }
+                if (people.size >= 6) break
+            }
+        } else {
+            // Graceful fallback if model returned single-object schema
+            val single = parseFirstStage(rawText, platform, modelUsed)
+            if (single.isUsable) {
+                people.add(DetectedPerson(single.personName, single.visibleUsername, single.additionalContext, single.confidence))
+            }
+        }
+
+        return MultiProfileExtractionResult(
+            sourcePlatform = platform,
+            people = people,
+            rawResponse = rawText.take(2_500),
+            modelUsed = modelUsed
+        )
+    }
+
+    fun parseSecondStage(
+        rawText: String,
+        personName: String,
+        sourcePlatform: SocialPlatform,
+        destinationPlatform: SocialPlatform,
+        modelUsed: String
+    ): ProfileIdentificationResult {
+        val obj = extractJsonObject(rawText)
+            ?: throw IllegalArgumentException("Model did not return valid JSON for username identification.")
+
+        val usernameRaw = obj["destination_username"]?.jsonPrimitive?.contentOrNull?.trim()
+        val username = usernameRaw?.takeIf {
+            it.isNotBlank() &&
+                !it.equals("null", ignoreCase = true) &&
+                !it.equals("none", ignoreCase = true) &&
+                !it.equals("unknown", ignoreCase = true)
+        }
+        val confidence = (obj["confidence"]?.jsonPrimitive?.doubleOrNull ?: 0.0).coerceIn(0.0, 1.0)
+        val uncertain = obj["uncertain"]?.jsonPrimitive?.booleanOrNull ?: (username == null)
+        val reason = obj["reason"]?.jsonPrimitive?.contentOrNull
+            ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+
+        // Parse ALL candidate usernames returned by AI (deduplicated, sorted by confidence desc)
+        val seenKeys = mutableSetOf<String>()
+        val rawCandidates = mutableListOf<ProfileCandidate>()
+
+        val candArray = obj["candidates"] as? JsonArray
+        if (candArray != null) {
+            for (elem in candArray) {
+                val co = elem as? JsonObject ?: continue
+                val cu = co["username"]?.jsonPrimitive?.contentOrNull?.trim() ?: continue
+                if (cu.isBlank() || cu.equals("null", ignoreCase = true) || cu.equals("none", ignoreCase = true)) continue
+                val key = cu.removePrefix("@").lowercase().trim('/')
+                if (!seenKeys.add(key)) continue
+                val cConf = (co["confidence"]?.jsonPrimitive?.doubleOrNull ?: 0.5).coerceIn(0.0, 1.0)
+                val cReason = co["reason"]?.jsonPrimitive?.contentOrNull
+                    ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                val cHigh = co["is_high_confidence"]?.jsonPrimitive?.booleanOrNull ?: false
+                rawCandidates.add(ProfileCandidate(cu, cConf, cReason, cHigh))
+                if (rawCandidates.size >= 6) break
+            }
+        }
+
+        // Guarantee primary destination_username is included if present and not marked uncertain
+        if (!uncertain && username != null) {
+            val key = username.removePrefix("@").lowercase().trim('/')
+            if (seenKeys.add(key)) {
+                rawCandidates.add(0, ProfileCandidate(username, confidence, reason, isHighConfidence = true))
+            }
+        }
+
+        val sortedCandidates = rawCandidates
+            .sortedWith(compareByDescending<ProfileCandidate> { it.isHighConfidence }.thenByDescending { it.confidence })
+            .mapIndexed { idx, c -> c.copy(isHighConfidence = idx == 0) }
+
+        val topCandidate = sortedCandidates.firstOrNull()
+        val finalUncertain = (uncertain || username == null) && sortedCandidates.isEmpty()
+
+        return ProfileIdentificationResult(
+            personName = obj["person_name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: personName,
+            sourcePlatform = sourcePlatform,
+            destinationPlatform = destinationPlatform,
+            destinationUsername = if (finalUncertain) null else (topCandidate?.username ?: username),
+            confidence = if (sortedCandidates.isNotEmpty()) maxOf(confidence, topCandidate?.confidence ?: 0.0) else confidence,
+            reason = reason ?: topCandidate?.reason,
+            isUncertain = finalUncertain,
+            candidates = if (finalUncertain) emptyList() else sortedCandidates,
+            rawResponse = rawText.take(2_500),
+            modelUsed = modelUsed
+        )
+    }
+
+    /**
+     * Strips Markdown code fences or leading/trailing commentary and parses the first JSON object.
+     */
+    fun extractJsonObject(raw: String): JsonObject? {
+        val trimmed = raw.trim()
+        val withoutFences = trimmed
+            .replace(Regex("^```(?:json)?\\s*", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\s*```$"), "")
+            .trim()
+
+        runCatching {
+            return json.parseToJsonElement(withoutFences).jsonObject
+        }
+
+        val start = withoutFences.indexOf('{')
+        val end = withoutFences.lastIndexOf('}')
+        if (start >= 0 && end > start) {
+            val slice = withoutFences.substring(start, end + 1)
+            runCatching {
+                return json.parseToJsonElement(slice).jsonObject
+            }
+        }
+        return null
+    }
+
+    /**
+     * Merges validated AI candidates with any additional genuine profile URLs scraped from
+     * Brave Search results so the user always sees ALL possible matching profiles on
+     * Instagram or Facebook (capped at [maxCandidates]), with exactly one marked high-confidence.
+     */
+    fun mergeWithSupplementalCandidates(
+        aiResult: ProfileIdentificationResult,
+        collection: SearchResultCollection,
+        destinationPlatform: SocialPlatform,
+        maxCandidates: Int = 6
+    ): List<ProfileCandidate> {
+        val seen = mutableSetOf<String>()
+        val merged = mutableListOf<ProfileCandidate>()
+
+        fun tryAdd(rawUsername: String?, confidence: Double, reason: String?, preferHigh: Boolean) {
+            if (merged.size >= maxCandidates) return
+            val validated = UsernameValidator.validateAndBuild(rawUsername, destinationPlatform) ?: return
+            val key = validated.username.lowercase()
+            if (!seen.add(key)) return
+            merged.add(
+                ProfileCandidate(
+                    username = validated.username,
+                    confidence = confidence.coerceIn(0.0, 1.0),
+                    reason = reason,
+                    isHighConfidence = preferHigh
+                )
+            )
+        }
+
+        // 1. Add all AI-returned candidates first (highest confidence first)
+        if (aiResult.candidates.isNotEmpty()) {
+            aiResult.candidates.forEach { cand ->
+                tryAdd(cand.username, cand.confidence, cand.reason, cand.isHighConfidence)
+            }
+        } else if (!aiResult.isUncertain && !aiResult.destinationUsername.isNullOrBlank()) {
+            tryAdd(aiResult.destinationUsername, aiResult.confidence, aiResult.reason, true)
+        }
+
+        // 2. Recover any other valid target-platform profile URLs found in scraped search results
+        val engineName = collection.searchEngine.displayName
+        val discoveredUrls = buildList {
+            collection.results.filter { it.isSocialMatch }.forEach { item ->
+                add(item.url)
+                BravePageClassifier.synthesizeSocialUrlFromCardText(
+                    title = item.title,
+                    sourceHeader = "",
+                    snippet = item.snippet,
+                    destinationPlatform = destinationPlatform
+                )?.let { add(it) }
+            }
+            if (collection.outboundLinksSummary.isNotBlank()) {
+                val regex = when (destinationPlatform) {
+                    SocialPlatform.INSTAGRAM -> Regex("https?://(?:www\\.|m\\.)?instagram\\.com/[^\\s\"'<>)]+", RegexOption.IGNORE_CASE)
+                    SocialPlatform.FACEBOOK -> Regex("https?://(?:www\\.|m\\.)?facebook\\.com/[^\\s\"'<>)]+", RegexOption.IGNORE_CASE)
+                }
+                regex.findAll(collection.outboundLinksSummary).forEach { add(it.value) }
+            }
+        }
+        for (url in discoveredUrls) {
+            if (merged.size >= maxCandidates) break
+            val handle = UsernameValidator.extractUsernameFromUrl(url, destinationPlatform) ?: continue
+            tryAdd(handle, 0.42, "Found in $engineName results", preferHigh = false)
+        }
+
+        if (merged.isEmpty()) return emptyList()
+
+        // Ensure EXACTLY ONE candidate is flagged as the highest-confidence match
+        return merged
+            .sortedWith(compareByDescending<ProfileCandidate> { it.isHighConfidence }.thenByDescending { it.confidence })
+            .mapIndexed { idx, c -> c.copy(isHighConfidence = idx == 0) }
+    }
+}
